@@ -3,9 +3,10 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.sendEmail = exports.POTTERY_MAIL_NAME = void 0;
+exports.plainTextFor = exports.sendEmail = exports.POTTERY_MAIL_NAME = void 0;
 const nodemailer_1 = __importDefault(require("nodemailer"));
 const logger_1 = __importDefault(require("../config/logger"));
+const htmlToText_1 = require("../utils/htmlToText");
 const configKeys_1 = __importDefault(require("../configKeys"));
 /**
  * Sender name for Bedia Pottery's own emails. Pottery and Prive bookings share
@@ -50,6 +51,20 @@ exports.POTTERY_MAIL_NAME = process.env.POTTERY_MAIL_NAME || 'Bediapottery';
 //     throw error;
 //   }
 // };
+/**
+ * Callers pass a one-line stub as the plain-text part ("Workshop Booking
+ * Confirmed") next to a full HTML email. Mail filters read that mismatch as bulk
+ * mail, so when the text is only a stub it is replaced by the same details the
+ * HTML shows. A text that already says something is left alone.
+ */
+const STUB_TEXT_LENGTH = 200;
+const plainTextFor = (text, html) => {
+    if (typeof html !== 'string' || (text && text.length >= STUB_TEXT_LENGTH))
+        return text;
+    const generated = (0, htmlToText_1.htmlToText)(html);
+    return generated.length > (text || '').length ? generated : text;
+};
+exports.plainTextFor = plainTextFor;
 const sendEmail = async (to, subject, text, html, attachments, cc, options = {}) => {
     console.log('================ EMAIL START ================');
     console.log('TO:', to);
@@ -96,13 +111,14 @@ const sendEmail = async (to, subject, text, html, attachments, cc, options = {})
             to,
             cc,
             subject,
-            text,
+            text: plainTextFor(text, html),
             html,
             attachments,
+            // No X-Mailer (it names the script that sent the mail) and no
+            // List-Unsubscribe: these are booking receipts, and the old header
+            // pointed back at our own Gmail address, which filters distrust.
             headers: {
-                'List-Unsubscribe': `<mailto:${configKeys_1.default.CLIENT_MAIL}?subject=unsubscribe>`,
                 'X-Priority': '3 (Normal)',
-                'X-Mailer': 'Nodemailer',
             },
         };
         console.log('Sending email...');
