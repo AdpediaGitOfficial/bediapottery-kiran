@@ -8,6 +8,7 @@ const workshopRepo_1 = require("../repos/workshopRepo");
 const objectIdParser_1 = require("../../utils/objectIdParser");
 const uaeTime_1 = require("../../utils/uaeTime");
 const slotCapacity_1 = require("../../utils/slotCapacity");
+const eventGuests_1 = require("../../utils/eventGuests");
 const workshopOptionPricing_1 = require("../../utils/workshopOptionPricing");
 const slotOverlap_1 = require("../../utils/slotOverlap");
 const appError_1 = __importDefault(require("../../common/appError"));
@@ -353,6 +354,7 @@ const createWorkshopBookingUseCase = async (data) => {
             await (0, blockedTimeUseCase_1.assertSlotNotBlocked)(workshopInput.bookingDate, slot);
         }
         const totalRequestedPeople = workshopInput.items.reduce((sum, item) => sum + item.people, 0);
+        (0, eventGuests_1.assertEventGuestCount)(data.bookingType, workshopInput.items);
         // const bookedCount = await getSlotBookedCount(
         //   workshopInput.workshopId,
         //   workshopInput.bookingDate,
@@ -762,6 +764,7 @@ const addToCartUseCase = async (data) => {
     if (!option) {
         throw new appError_1.default('Invalid option selected', 400);
     }
+    (0, eventGuests_1.assertEventGuestCount)(bookingType, [{ people, handBuild, wheelPottery }]);
     const { price, subtotal } = (0, workshopOptionPricing_1.priceWorkshopItem)(workshop.options, { optionId, people, adult, child }, workshopType);
     let cart = await (0, workshopRepo_1.getCartByUserIdRepo)(userId);
     if (!cart) {
@@ -1104,6 +1107,7 @@ const checkoutCartUseCase = async (data) => {
             }
             // Capacity check (skipped for gift bookings)
             const totalPeople = group.items.reduce((sum, i) => sum + i.people, 0);
+            (0, eventGuests_1.assertEventGuestCount)(group.bookingType, group.items);
             if (!isGift && slot) {
                 // const bookedCount = await getSlotBookedCount(
                 //   group.workshopId,
@@ -1350,6 +1354,7 @@ const potteryBookingUseCase = async (data) => {
             }
             // Capacity check (skipped for gift bookings)
             const totalPeople = entry.items.reduce((sum, i) => sum + i.people, 0);
+            (0, eventGuests_1.assertEventGuestCount)(entry.bookingType, entry.items);
             if (!isGift && slot) {
                 const bookedCount = await (0, workshopRepo_1.getSlotBookedCount)(entry.bookingDate, slot.startTime, slot.endTime);
                 // One booking owns a time window: any booking already in the slot closes it.
