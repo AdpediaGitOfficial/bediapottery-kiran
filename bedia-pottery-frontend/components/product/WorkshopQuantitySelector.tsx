@@ -41,7 +41,12 @@ export const WorkshopQuantitySelector: React.FC<
 
   // Total Combined Limits
   const TOTAL_MIN = 12; // Minimum total required for event booking
-  const TOTAL_MAX = Math.min(25, maxLimit); // Hard cap at 25 total participants
+  const ABSOLUTE_MAX = 25; // Most a single event can seat
+  const TOTAL_MAX = Math.min(ABSOLUTE_MAX, maxLimit); // Hard cap, lower if the slot cannot take 25
+  // A slot that cannot seat even the minimum group can never be booked here.
+  const slotTooSmall = TOTAL_MAX < TOTAL_MIN;
+  // The heading states the limit that really applies to this slot.
+  const shownMax = slotTooSmall ? ABSOLUTE_MAX : TOTAL_MAX;
 
   // Default initial selection
   const [wheelCount, setWheelCount] = useState<number>(12);
@@ -49,7 +54,8 @@ export const WorkshopQuantitySelector: React.FC<
 
   const totalPersons = wheelCount + handCount;
   const totalPrice = totalPersons * unitPrice;
-  const isTotalValid = totalPersons >= TOTAL_MIN && totalPersons <= TOTAL_MAX;
+  const isTotalValid =
+    !slotTooSmall && totalPersons >= TOTAL_MIN && totalPersons <= TOTAL_MAX;
 
   // Sync state changes back up to the parent component in real time
   useEffect(() => {
@@ -98,8 +104,8 @@ export const WorkshopQuantitySelector: React.FC<
           Select Participants for Each Technique
         </Content>
         <Content className="leading-relaxed text-sm text-gray-600">
-          Minimum 12 participants • Maximum 25 participants (combined
-          total){" "}
+          Minimum {TOTAL_MIN} participants • Maximum {shownMax} participants
+          (combined total) • Pottery on Wheel: up to {WHEEL_MAX}
         </Content>
       </div>
 
@@ -225,13 +231,18 @@ export const WorkshopQuantitySelector: React.FC<
         </div>
 
         {/* Validation Warning */}
-        {totalPersons < TOTAL_MIN && (
-          <p className="text-xs text-amber-700 font-medium">
-            * Private events require a minimum of {TOTAL_MIN} total
-            participants.
+        {slotTooSmall && (
+          <p className="text-xs text-red-600 font-medium">
+            * This time slot can&apos;t seat a group of {TOTAL_MIN}. Please
+            choose another time slot or date.
           </p>
         )}
-        {totalPersons > TOTAL_MAX && (
+        {!slotTooSmall && totalPersons < TOTAL_MIN && (
+          <p className="text-xs text-amber-700 font-medium">
+            * Events require a minimum of {TOTAL_MIN} total participants.
+          </p>
+        )}
+        {!slotTooSmall && totalPersons > TOTAL_MAX && (
           <p className="text-xs text-red-600 font-medium">
             * Maximum allowed total capacity is {TOTAL_MAX} participants.
           </p>
@@ -244,7 +255,7 @@ export const WorkshopQuantitySelector: React.FC<
               {totalPrice} {currency} <span className="text-xs">( + 5% VAT )</span>
             </Content>
             <span className="text-[11px] text-gray-300">
-              Total Participants: {totalPersons} / {TOTAL_MAX}
+              Total Participants: {totalPersons} / {shownMax}
             </span>
           </div>
 
