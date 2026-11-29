@@ -27,6 +27,10 @@ import { addToCartOrGuest } from "@/utils/guestCart";
 import MobileQuantityBar from "../common/MobileQuantityBar";
 import CartToast from "../common/CartToast";
 
+// Corporate events: the guests a booking must have (the server checks it too).
+const EVENT_MIN_GUESTS = 12;
+const EVENT_MAX_GUESTS = 25;
+
 interface ProductDetailClientProps {
   product: WorkshopItem;
   category: string;
@@ -47,10 +51,10 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
 
   const minQuantity =
-    category === "corporate-events" ? 12 : isCouplesPackage ? 2 : 1;
+    category === "corporate-events" ? EVENT_MIN_GUESTS : isCouplesPackage ? 2 : 1;
 
   const maxQuantity =
-    category === "corporate-events" ? 25 : isCouplesPackage ? 12 : 12;
+    category === "corporate-events" ? EVENT_MAX_GUESTS : isCouplesPackage ? 12 : 12;
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState(minQuantity);
   const [wheelCount, setWheelCount] = useState(0);
@@ -245,9 +249,24 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
       return false;
     }
 
-    const peopleCount = overrideCounts?.people ?? quantity;
     const handPeople = overrideCounts?.hand ?? handCount;
     const wheelPeople = overrideCounts?.wheel ?? wheelCount;
+    // An event's guests are its wheel and handbuilding guests together. `quantity`
+    // belongs to the ordinary +/- selector and never moves on the event page, so
+    // using it here would book (and charge) the starting 12 whatever was chosen.
+    const peopleCount =
+      overrideCounts?.people ??
+      (category === "corporate-events" ? handPeople + wheelPeople : quantity);
+
+    if (
+      category === "corporate-events" &&
+      (peopleCount < EVENT_MIN_GUESTS || peopleCount > EVENT_MAX_GUESTS)
+    ) {
+      setAvailabilityError(
+        `Corporate events are booked for ${EVENT_MIN_GUESTS} to ${EVENT_MAX_GUESTS} guests.`,
+      );
+      return false;
+    }
 
     const bookingPayload = {
       workshopId: product._id,
