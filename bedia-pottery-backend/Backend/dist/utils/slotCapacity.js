@@ -4,11 +4,10 @@
  * rather than a per-workshop one (see `slotOverlap.ts` for how overlapping
  * slots are gathered).
  *
- * Normally that room seats 12. An `events` booking may take 25 — but only by
- * taking the room for itself: the larger allowance is for a private group, so
- * it applies only while nothing else is booked in that day's overlapping slots.
- * The moment another confirmed booking shares the slot, an event is just
- * another guest group and the ordinary 12 applies to everyone in it.
+ * Normally that room seats 12. An `events` booking may take up to 25, and it
+ * takes the room for itself: a slot is either free for an event (25 seats) or
+ * unavailable (another booking already has that time). An event never shows or
+ * gets a part-room number such as "9 left".
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.EVENT_SLOT_NOT_EXCLUSIVE_REASON = exports.isEventBlockedByExistingBookings = exports.resolveSlotCapacity = exports.isEventsBooking = exports.EXCLUSIVE_EVENT_SLOT_CAPACITY = exports.STANDARD_SLOT_CAPACITY = void 0;
@@ -23,21 +22,22 @@ exports.isEventsBooking = isEventsBooking;
  *
  * `standardCapacity` lets a caller pass the slot's own configured capacity for
  * ordinary bookings; it is ignored for events, which are governed by the
- * studio-wide 25/12 rule above.
+ * studio-wide rule above: 25 while the slot is free, none once anything is
+ * booked in it.
  */
 const resolveSlotCapacity = (bookingType, bookedCount, standardCapacity) => {
     if ((0, exports.isEventsBooking)(bookingType)) {
-        return bookedCount > 0 ? exports.STANDARD_SLOT_CAPACITY : exports.EXCLUSIVE_EVENT_SLOT_CAPACITY;
+        return bookedCount > 0 ? 0 : exports.EXCLUSIVE_EVENT_SLOT_CAPACITY;
     }
     const configured = Number(standardCapacity);
     return Number.isFinite(configured) && configured > 0 ? configured : exports.STANDARD_SLOT_CAPACITY;
 };
 exports.resolveSlotCapacity = resolveSlotCapacity;
 /**
- * True when an events booking is asking for more than the shared room holds
- * because someone else already has part of the slot. Used to explain the
- * refusal, which otherwise just reads as a plain seat shortage.
+ * True when an events booking wants a slot that already has a booking in it, of
+ * any size. Used to explain the refusal. (`guests` is no longer needed: an event
+ * does not share the room, however few guests it has.)
  */
-const isEventBlockedByExistingBookings = (bookingType, bookedCount, guests) => (0, exports.isEventsBooking)(bookingType) && bookedCount > 0 && guests > exports.STANDARD_SLOT_CAPACITY;
+const isEventBlockedByExistingBookings = (bookingType, bookedCount) => (0, exports.isEventsBooking)(bookingType) && bookedCount > 0;
 exports.isEventBlockedByExistingBookings = isEventBlockedByExistingBookings;
-exports.EVENT_SLOT_NOT_EXCLUSIVE_REASON = `This slot already has another booking, so an event is limited to ${exports.STANDARD_SLOT_CAPACITY} guests. Bookings of up to ${exports.EXCLUSIVE_EVENT_SLOT_CAPACITY} need the slot to be free.`;
+exports.EVENT_SLOT_NOT_EXCLUSIVE_REASON = `This time slot is unavailable. An event takes the whole slot (up to ${exports.EXCLUSIVE_EVENT_SLOT_CAPACITY} guests), and another booking already has this time.`;
