@@ -1,3 +1,5 @@
+import type { RedeemedBooking } from "@/components/giftcard/RedeemedConfirmation";
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "";
 
 function assertApiBaseUrl() {
@@ -27,7 +29,8 @@ export interface GiftRedeemConfirmPayload {
 export interface GiftRedeemConfirmResponse {
   success: boolean;
   message?: string;
-  result?: any;
+  /** The booking made by the redemption (see confirmGiftRedemptionUseCase). */
+  result?: RedeemedBooking;
 }
 
 /**

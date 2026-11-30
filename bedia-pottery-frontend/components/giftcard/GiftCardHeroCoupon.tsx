@@ -4,7 +4,6 @@ import { useMemo, useRef, useState, ChangeEvent, useEffect } from "react";
 import { format } from "date-fns";
 import { useFilteredTimeSlots } from "@/hooks/useFilteredTimeSlots";
 import { useUnavailableSlots } from "@/hooks/useUnavailableSlots";
-import { useRouter } from "next/navigation";
 import DateSelector from "../product/DateSelector";
 import TimeSlotSelector from "../product/TimeSlotSelector";
 import ProductMedia from "../product/ProductMedia";
@@ -19,6 +18,9 @@ import { useAuthStore } from "@/store/authStore";
 import { confirmGiftRedeem } from "@/services/gift.service";
 import { Title } from "../ui";
 import MobileQuantityBar from "../common/MobileQuantityBar";
+import RedeemedConfirmation, {
+  type RedeemedBooking,
+} from "./RedeemedConfirmation";
 
 interface PresetBookingPayload {
   bookingId: string;
@@ -132,6 +134,11 @@ export default function GiftCardHero({ bookingData }: GiftCardHeroProps) {
   const [slotError, setSlotError] = useState("");
   const [availabilityError, setAvailabilityError] = useState("");
   const [couponCode, setCouponCode] = useState("");
+  // Set once the voucher is redeemed: the page then shows the confirmation.
+  const [redeemed, setRedeemed] = useState<{
+    booking: RedeemedBooking;
+    voucherCode: string;
+  } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Form Management States
   const [formData, setFormData] = useState<FormState>({
@@ -149,7 +156,6 @@ export default function GiftCardHero({ bookingData }: GiftCardHeroProps) {
       useState<PotteryCapacityResult | null>(null);
 const [capacityLoading, setCapacityLoading] = useState(false);
   const [capacityError, setCapacityError] = useState<string>("");
-  const router = useRouter();
 
   const options = STATIC_CLAY_OPTIONS;
 
@@ -383,7 +389,18 @@ const [capacityLoading, setCapacityLoading] = useState(false);
       const response = await confirmGiftRedeem(redeemPayload, token);
 
       if (response.success) {
-        router.push("/success");
+        setRedeemed({
+          booking: {
+            ...response.result,
+            // The form is what the recipient typed; use it if the server sent none.
+            recipientEmail:
+              response.result?.recipientEmail || formData.email.trim(),
+          },
+          voucherCode: couponCode.trim(),
+        });
+        if (typeof window !== "undefined") {
+          window.scrollTo({ top: 0 });
+        }
       }
     } catch (error) {
       setAvailabilityError(
@@ -393,6 +410,15 @@ const [capacityLoading, setCapacityLoading] = useState(false);
       setIsSubmitting(false);
     }
   };
+
+  if (redeemed) {
+    return (
+      <RedeemedConfirmation
+        booking={redeemed.booking}
+        voucherCode={redeemed.voucherCode}
+      />
+    );
+  }
 
   return (
     <section className="bg-secondary-dark min-h-screen md:py-12 py-8 font-sans text-[#0D463D]">
