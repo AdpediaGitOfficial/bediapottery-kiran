@@ -5,6 +5,7 @@ import Image from "next/image";
 import { CartData, deleteCart } from "@/services/cart.service";
 import { getCartTotals, formatPercent } from "@/utils/cartTotals";
 import { describeFamilyLine } from "@/utils/familyParty";
+import TechniqueSplit, { hasTechniqueSplit } from "./TechniqueSplit";
 
 function isBirthdayPackage(title: string, optionTitle: string) {
   return `${title} ${optionTitle}`
@@ -128,8 +129,8 @@ export default function MobileCart({
         {item.currency} {item.subtotal.toFixed(2)}
       </p>
     </>
-  ) : !isBirthdayPackage(item.workshopId.title, item.optionTitle) ? (
-    // ELSE IF: NOT birthday package
+  ) : !isBirthdayPackage(item.workshopId.title, item.optionTitle) && !hasTechniqueSplit(item) ? (
+    // ELSE IF: neither the birthday package nor an event with a wheel / handbuilding split
     <>
       {/* Your normal workshop display */}
       <p>
@@ -144,27 +145,9 @@ export default function MobileCart({
       </p>
     </>
   ) : (
-    // ELSE: birthday package
+    // ELSE: birthday package or corporate event: wheel / handbuilding split
     <>
-      <div>
-        {(item.wheelPottery ?? 0) > 0 && (
-          <p className="mb-2">
-            x {item.wheelPottery} Wheel Pottery
-            <span className="ml-1">
-              {item.currency} {Number(item.price ?? 0).toFixed(2)}
-            </span>
-          </p>
-        )}
-
-        {(item.handBuild ?? 0) > 0 && (
-          <p>
-            x {item.handBuild} Hand Building
-            <span className="ml-1">
-              {item.currency} {Number(item.price ?? 0).toFixed(2)}
-            </span>
-          </p>
-        )}
-      </div>
+      <TechniqueSplit item={item} />
 
       <p className="font-medium text-black">
         {item.currency} {item.subtotal.toFixed(2)}

@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { CartData } from '@/services/cart.service';
 import { getCartTotals } from '@/utils/cartTotals';
 import { describeFamilyLine } from '@/utils/familyParty';
+import TechniqueSplit, { hasTechniqueSplit } from './TechniqueSplit';
 
 interface CartStepProps {
   onNext: () => void;
@@ -125,26 +126,9 @@ export default function CartStep({ onNext, data, onDeleteItem, loading = false, 
      <h3 className="font-normal text-[15px] text-black mb-2 leading-tight">
                   {formatDate(item.bookingDate)}<label className="ml-2 text-gray-600 text-[13px] ">{item.startTime} - {item.endTime}</label>
                 </h3>
-       {isBirthdayPackage(item.workshopId.title, item.optionTitle) ? (
-  /* 1. Adult Birthday Package -> Custom technique breakdown */
-  <div className="space-y-1 text-sm text-gray-500">
-    {(item.wheelPottery ?? 0) > 0 && (
-      <p>
-        x {item.wheelPottery} Wheel Pottery
-        <span className="ml-1">
-          {item.currency} {Number(item.price ?? 0).toFixed(2)}
-        </span>
-      </p>
-    )}
-    {(item.handBuild ?? 0) > 0 && (
-      <p>
-        x {item.handBuild} HandBuilding
-        <span className="ml-1">
-          {item.currency} {item.price.toFixed(2)}
-        </span>
-      </p>
-    )}
-  </div>
+       {isBirthdayPackage(item.workshopId.title, item.optionTitle) || hasTechniqueSplit(item) ? (
+  /* 1. Adult Birthday Package and Corporate Events -> wheel / handbuilding split */
+  <TechniqueSplit item={item} />
 ) : item.workshopType === "family" ? (
   /* 2. ELSE IF "family" -> Wheel or Handbuilding, and how many adults and kids */
   <p className="text-sm text-gray-500">{describeFamilyLine(item)}</p>
