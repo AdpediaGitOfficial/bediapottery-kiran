@@ -204,10 +204,17 @@ describe('standard booking confirmation: Air-Dry Clay Wheel Pottery and Handbuil
             expect(html()).toContain('Handbuilding sessions');
         }
     });
-    it('adds nothing for another clay, even when it carries the same counts', async () => {
-        await send(airDry({ optionTitle: 'Ceramic Clay' }));
+    it('shows the split for every clay, not only Air-Dry (corporate events book any of the three)', async () => {
+        for (const title of ['Terracotta Clay', 'Ceramic Clay']) {
+            mailService_1.sendEmail.mockClear();
+            await send(airDry({ optionTitle: title, wheelPottery: 12, handBuild: 6, people: 18 }));
+            expect(html()).toMatch(/Wheel Pottery sessions<\/td>\s*<td[^>]*>12<\/td>/);
+            expect(html()).toMatch(/Handbuilding sessions<\/td>\s*<td[^>]*>6<\/td>/);
+        }
+    });
+    it('still adds nothing to another clay that carries no split', async () => {
+        await send(airDry({ optionTitle: 'Ceramic Clay', wheelPottery: undefined, handBuild: undefined }));
         expect(html()).not.toContain('Wheel Pottery sessions');
-        expect(html()).not.toContain('Handbuilding sessions');
     });
     it('adds nothing for an Air-Dry booking that has no split', async () => {
         await send(airDry({ wheelPottery: undefined, handBuild: undefined }));

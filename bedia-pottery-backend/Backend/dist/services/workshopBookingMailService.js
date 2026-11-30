@@ -52,17 +52,15 @@ const packageLabel = (item) => {
 };
 const packageValue = (item) => isFamilyItem(item) ? escapeHtml(describeFamilyParty(item)) : `${item.people} ${item.people === 1 ? 'Guest' : 'Guests'}`;
 /**
- * An Air-Dry Clay package says how many Wheel Pottery sessions and how many
- * Handbuilding sessions the customer chose. Both counts are always shown together,
- * a zero included, so the customer sees the whole split. A booking that carries no
- * split at all (an ordinary workshop), and any other clay, add nothing.
+ * A package says how many Wheel Pottery sessions and how many Handbuilding
+ * sessions the customer chose, whatever the clay (Air-Dry, Terracotta or Ceramic).
+ * Both counts are always shown together, a zero included, so the customer sees the
+ * whole split. A booking that carries no split at all (an ordinary workshop) adds
+ * nothing, and a Family line says its own making type on the package line.
  */
-const AIR_DRY_CLAY = /air[\s-]*dry/i;
 const buildClaySessionRows = (item) => {
     // A Family line says its party and making type on the package line itself.
     if (isFamilyItem(item))
-        return '';
-    if (!AIR_DRY_CLAY.test(String(item?.optionTitle ?? '')))
         return '';
     const wheel = Number(item.wheelPottery) || 0;
     const handbuilding = Number(item.handBuild) || 0;
