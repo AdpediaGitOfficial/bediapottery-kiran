@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.trackingTokenExistsRepo = exports.countTrackedBookingsByStatusRepo = exports.findActiveTrackedBookingsRepo = exports.getBookingByTrackingTokenRepo = exports.getBookingForTrackingRepo = exports.softDeleteBookings = exports.countDeletableBookings = exports.buildDeletableBookingsQuery = exports.fetchPotteryWorkshopCapacity = exports.redeemGiftBookingRepo = exports.getBookingByVoucherCodeRepo = exports.getGiftBookingByIdRepo = exports.getBookingsByIdsRepo = exports.clearCartRepo = exports.removeCartItemsByIndexRepo = exports.getCartByUserIdRepo = exports.createCartRepo = exports.fetchWorkshopBookingById = exports.getAllWorkshopBookings = exports.updateOrderItemsSlotTimes = exports.updateBookingsSlotTimesByIds = exports.updateBookingsPaymentStatusByIds = exports.getOrderByIdRepo = exports.updateOrderPaymentStatus = exports.createWorkshopOrderRepo = exports.getSlotBookedCount = exports.createWorkshopBookingRepo = exports.getWorkshopByIdRepo = exports.fetchPotteryWorkshopAvailability = exports.fetchWorkshopAvailability = exports.createWorkshop = exports.updateWorkshopById = exports.deleteWorkshopById = exports.fetchWorkshopBySlug = exports.fetchWorkshopById = exports.fetchAllWorkshopsForAdmin = exports.fetchHomepageWorkshops = exports.fetchWorkshopsByCategory = exports.fetchAllWorkshops = exports.getWorkshopsCount = void 0;
+exports.trackingTokenExistsRepo = exports.countTrackedBookingsByStatusRepo = exports.findActiveTrackedBookingsRepo = exports.getBookingByTrackingTokenRepo = exports.getBookingForTrackingRepo = exports.softDeleteBookings = exports.countDeletableBookings = exports.buildDeletableBookingsQuery = exports.fetchPotteryWorkshopCapacity = exports.redeemGiftBookingRepo = exports.getBookingByVoucherCodeRepo = exports.getGiftBookingByIdRepo = exports.getBookingsByIdsRepo = exports.clearCartRepo = exports.removeCartItemsByIndexRepo = exports.getCartByUserIdRepo = exports.createCartRepo = exports.fetchWorkshopBookingById = exports.getAllWorkshopBookings = exports.updateOrderItemsSlotTimes = exports.updateBookingsSlotTimesByIds = exports.updateBookingsPaymentStatusByIds = exports.getOrderByIdRepo = exports.updateOrderPaymentStatus = exports.createWorkshopOrderRepo = exports.createWorkshopBookingRepo = exports.getWorkshopByIdRepo = exports.fetchPotteryWorkshopAvailability = exports.fetchWorkshopAvailability = exports.createWorkshop = exports.updateWorkshopById = exports.deleteWorkshopById = exports.fetchWorkshopBySlug = exports.fetchWorkshopById = exports.fetchAllWorkshopsForAdmin = exports.fetchHomepageWorkshops = exports.fetchWorkshopsByCategory = exports.fetchAllWorkshops = exports.getWorkshopsCount = void 0;
 const objectIdParser_1 = require("../../utils/objectIdParser");
 const workshopModel_1 = __importDefault(require("../models/workshopModel"));
 const categoryModel_1 = __importDefault(require("../../category/models/categoryModel"));
@@ -15,14 +15,9 @@ const mongoose_1 = __importDefault(require("mongoose"));
 const cartModel_1 = __importDefault(require("../models/cartModel"));
 const slotOverlap_1 = require("../../utils/slotOverlap");
 const slotCapacity_1 = require("../../utils/slotCapacity");
+const studioRules_1 = require("../../utils/studioRules");
 const blockedTimes_1 = require("../../utils/blockedTimes");
 const blockedTimeRepo_1 = require("../../studio/repos/blockedTimeRepo");
-/**
- * Collects the slot ids of every active workshop that runs at any point during
- * the given time range. Studio capacity is shared, so an overlapping slot of a
- * different workshop consumes the same seats — e.g. the 06:30 PM - 08:30 PM
- * event slot shares the room with 06:00 PM - 07:30 PM and 08:00 PM - 09:30 PM.
- */
 /**
  * How long a pending booking keeps its seats. It matches the lifetime of the
  * Stripe Checkout session (30 minutes is Stripe's own minimum), so a customer
@@ -46,37 +41,63 @@ const seatHoldMatch = (now = new Date()) => ({
 });
 exports.seatHoldMatch = seatHoldMatch;
 /**
- * `$group` fields for counting seats: the people holding them, and how many
- * bookings hold them.
+ * Every booking that holds studio time on a date, in any workshop: confirmed
+ * bookings plus unpaid checkouts still inside their seat hold. Each comes back
+ * with the start and end of its slot, so the studio rules (see `studioRules.js`)
+ * can tell a regular workshop from an event and work out which ones overlap.
+ * Workshops that have been switched off still count: their bookings are real.
  */
-const seatTotalsGroup = {
-    _id: null,
-    totalPeople: { $sum: '$totalPeople' },
-    bookingCount: { $sum: 1 },
+const getStudioBookingsOnDate = async (bookingDate, options = {}) => {
+    const [bookings, workshops] = await Promise.all([
+        workshopBookingModel_1.default
+            .find({ bookingDate, ...seatHoldMatch(), isDeleted: false })
+            .select('_id bookingType totalPeople slotId')
+            .lean(),
+        workshopModel_1.default.find({ isDeleted: false }).select('defaultSlots').lean(),
+    ]);
+    const slotTimes = new Map();
+    for (const workshop of workshops) {
+        for (const slot of workshop.defaultSlots || []) {
+            slotTimes.set(String(slot._id), { startTime: slot.startTime, endTime: slot.endTime });
+        }
+    }
+    const skip = options.excludeBookingId ? String(options.excludeBookingId) : null;
+    return bookings
+        .filter((booking) => String(booking._id) !== skip && slotTimes.has(String(booking.slotId)))
+        .map((booking) => ({
+        id: booking._id,
+        type: booking.bookingType,
+        people: booking.totalPeople,
+        slot: slotTimes.get(String(booking.slotId)),
+    }));
 };
+exports.getStudioBookingsOnDate = getStudioBookingsOnDate;
 /**
- * One booking owns a time window. While any booking holds a slot — confirmed, or
- * being paid for within its seat hold — nobody else can book it (or any slot
- * overlapping it, in any workshop), whatever the booking's type and however few
- * guests it has. Reporting the slot as full (the 25 an event may take) makes every
- * capacity check that reads this count refuse further bookings, and the website's
- * availability lookups show the slot as unavailable.
+ * Can `guests` guests book this slot on this date? `extra` lets the caller add
+ * bookings that are not saved yet (the other lines of the same checkout).
+ * Returns `{ available, capacity, remaining, booked, reason }`.
  */
-const countWithSlotLock = (totals) => {
-    if (!totals)
-        return 0;
-    const people = totals.totalPeople ?? 0;
-    return totals.bookingCount > 0 ? Math.max(people, slotCapacity_1.EXCLUSIVE_EVENT_SLOT_CAPACITY) : people;
+const evaluateStudioSlot = async ({ bookingDate, slot, bookingType, guests = 0, extra = [] }) => {
+    const others = [...(await getStudioBookingsOnDate(bookingDate)), ...extra];
+    return (0, studioRules_1.evaluateSlot)({ type: bookingType, slot, guests, others });
 };
-const getOverlappingSlotIds = async (range) => {
-    const workshops = await workshopModel_1.default.find({
-        isDeleted: false,
-        isActive: true,
+exports.evaluateStudioSlot = evaluateStudioSlot;
+/**
+ * The check made again right after a booking is saved, so two checkouts that
+ * arrive at the same moment cannot both keep the same time. The booking saved
+ * first wins; true means this one lost.
+ */
+const studioBookingLostRace = async ({ bookingDate, slot, booking }) => {
+    const others = await getStudioBookingsOnDate(bookingDate, { excludeBookingId: booking._id });
+    return (0, studioRules_1.raceLost)({
+        type: booking.bookingType,
+        people: booking.totalPeople,
+        id: booking._id,
+        slot,
+        others,
     });
-    return workshops.flatMap((workshop) => workshop.defaultSlots
-        .filter((slot) => (0, slotOverlap_1.doSlotsOverlap)({ startTime: slot.startTime, endTime: slot.endTime }, range))
-        .map((slot) => slot._id));
 };
+exports.studioBookingLostRace = studioBookingLostRace;
 const getWorkshopsCount = async (query) => {
     return await workshopModel_1.default.countDocuments(query);
 };
@@ -514,73 +535,24 @@ const fetchWorkshopAvailability = async (data) => {
     if (await (0, blockedTimeRepo_1.findBlockForSlot)(bookingDate, { startTime: slot.startTime, endTime: slot.endTime })) {
         return { available: false, isBlocked: true, reason: blockedTimes_1.SLOT_BLOCKED_REASON };
     }
-    //  Every slot sharing the studio with the selected one
-    const matchingSlotIds = await getOverlappingSlotIds({
-        startTime: slot.startTime,
-        endTime: slot.endTime,
-    });
-    //  Count confirmed people
-    const aggregation = await workshopBookingModel_1.default.aggregate([
-        {
-            $match: {
-                bookingDate: bookingDate,
-                slotId: { $in: matchingSlotIds },
-                ...seatHoldMatch(),
-                isDeleted: false,
-            },
-        },
-        { $group: seatTotalsGroup },
-    ]);
-    const existingPeople = countWithSlotLock(aggregation[0]);
-    //  25 for an events booking holding the slot alone, otherwise the slot's
-    //  ordinary capacity.
-    const MAX_CAPACITY = (0, slotCapacity_1.resolveSlotCapacity)(bookingType, existingPeople, slot.capacity);
-    const remainingCapacity = MAX_CAPACITY - existingPeople;
-    //  Full
-    if (remainingCapacity <= 0) {
-        return { available: false, reason: slotCapacity_1.SLOT_UNAVAILABLE_REASON };
+    //  What the studio can still seat, by the studio rules: regular workshops share
+    //  12 seats, an event needs the time completely free.
+    const studio = await evaluateStudioSlot({ bookingDate, slot, bookingType, guests });
+    if (studio.remaining <= 0) {
+        return { available: false, reason: studio.reason || slotCapacity_1.SLOT_UNAVAILABLE_REASON };
     }
     //  Minimum booking rule
     if (guests < MIN_BOOKING) {
         return { available: false, reason: 'Minimum 2 guests required' };
     }
-    //  An event that lost its exclusivity is refused for that reason rather than
-    //  by the near-full / large-booking rules, which describe a different limit.
-    if ((0, slotCapacity_1.isEventBlockedByExistingBookings)(bookingType, existingPeople, guests)) {
-        return { available: false, reason: slotCapacity_1.EVENT_SLOT_NOT_EXCLUSIVE_REASON };
-    }
-    //  The near-full and large-booking rules keep a shared slot from being
-    //  swallowed by one group. An events booking is allowed to do exactly that
-    //  when the slot is empty, so they do not apply to it.
-    const appliesSharedSlotRules = !(0, slotCapacity_1.isEventsBooking)(bookingType);
-    //  Near full protection
-    if (appliesSharedSlotRules && existingPeople >= 9) {
-        return { available: false, reason: 'Slot blocked (near full)' };
-    }
-    //  Large booking rule
-    if (appliesSharedSlotRules && guests >= 9) {
-        // if (existingPeople === 0) {
-        //   return {
-        //     available: true,
-        //     willBlockSlot: true,
-        //     availableCount: 0,
-        //   };
-        // }
-        if (existingPeople > 0) {
-            return { available: false, reason: 'Not enough capacity' };
-        }
-    }
     //  Capacity overflow
-    if (guests > remainingCapacity) {
-        return {
-            available: false,
-            reason: `Only ${remainingCapacity} seats remaining`,
-        };
+    if (!studio.available) {
+        return { available: false, reason: studio.reason };
     }
     return {
         available: true,
         isBlocked: false,
-        availableCount: remainingCapacity,
+        availableCount: studio.remaining,
     };
 };
 exports.fetchWorkshopAvailability = fetchWorkshopAvailability;
@@ -681,10 +653,11 @@ const fetchPotteryWorkshopAvailability = async (data) => {
     if (!slot) {
         throw new appError_1.default('Invalid slot selected', httpStatus_1.HttpStatus.BAD_REQUEST);
     }
-    // Capacity depends on what is already booked (an event only gets the larger
-    // allowance while it has the slot to itself), so the real number is resolved
-    // after the booked count below. Nothing is booked in these early returns.
-    const EMPTY_SLOT_CAPACITY = (0, slotCapacity_1.resolveSlotCapacity)(bookingType, 0, slot.capacity);
+    // The seats this kind of booking can have in total: 25 for an event, the
+    // shared 12 for a regular workshop. Nothing is booked in these early returns.
+    const EMPTY_SLOT_CAPACITY = (0, slotCapacity_1.isEventsBooking)(bookingType)
+        ? slotCapacity_1.EXCLUSIVE_EVENT_SLOT_CAPACITY
+        : slotCapacity_1.STANDARD_SLOT_CAPACITY;
     // Check non-availability date
     if (workshop.nonAvailabilityDates.includes(bookingDate)) {
         return {
@@ -719,28 +692,11 @@ const fetchPotteryWorkshopAvailability = async (data) => {
             remainingCapacity: 0,
         };
     }
-    // Find every slot that overlaps the selected one
-    const matchingSlotIds = await getOverlappingSlotIds({
-        startTime: slot.startTime,
-        endTime: slot.endTime,
-    });
-    // Count booked guests
-    const aggregation = await workshopBookingModel_1.default.aggregate([
-        {
-            $match: {
-                bookingDate,
-                slotId: { $in: matchingSlotIds },
-                ...seatHoldMatch(),
-                isDeleted: false,
-            },
-        },
-        { $group: seatTotalsGroup },
-    ]);
-    const bookedCount = countWithSlotLock(aggregation[0]);
-    // 25 for an events booking with the slot to itself, otherwise the ordinary
-    // shared-studio capacity.
-    const MAX_CAPACITY = (0, slotCapacity_1.resolveSlotCapacity)(bookingType, bookedCount, slot.capacity);
-    const remainingCapacity = Math.max(0, MAX_CAPACITY - bookedCount);
+    // What the studio can still seat for this time, by the studio rules.
+    const studio = await evaluateStudioSlot({ bookingDate, slot, bookingType, guests });
+    const MAX_CAPACITY = studio.capacity;
+    const bookedCount = studio.booked;
+    const remainingCapacity = studio.remaining;
     // Minimum booking validation
     if (guests < MIN_BOOKING) {
         return {
@@ -751,32 +707,12 @@ const fetchPotteryWorkshopAvailability = async (data) => {
             remainingCapacity,
         };
     }
-    // Slot full
-    if (remainingCapacity <= 0) {
+    // Not bookable: taken by an event, an event needs it free, it is in the lunch
+    // break, the seats are used up, or there are not enough seats left.
+    if (!studio.available) {
         return {
             available: false,
-            reason: slotCapacity_1.SLOT_UNAVAILABLE_REASON,
-            totalCapacity: MAX_CAPACITY,
-            bookedCount,
-            remainingCapacity,
-        };
-    }
-    // An event that lost its exclusivity gets a clearer reason than a plain
-    // seat shortage, since the seats were there until someone else booked.
-    if ((0, slotCapacity_1.isEventBlockedByExistingBookings)(bookingType, bookedCount, guests)) {
-        return {
-            available: false,
-            reason: slotCapacity_1.EVENT_SLOT_NOT_EXCLUSIVE_REASON,
-            totalCapacity: MAX_CAPACITY,
-            bookedCount,
-            remainingCapacity,
-        };
-    }
-    // Not enough seats
-    if (guests > remainingCapacity) {
-        return {
-            available: false,
-            reason: `Only ${remainingCapacity} seats remaining`,
+            reason: studio.reason,
             totalCapacity: MAX_CAPACITY,
             bookedCount,
             remainingCapacity,
@@ -805,25 +741,6 @@ const createWorkshopBookingRepo = async (data, session) => {
     return await workshopBookingModel_1.default.create(data);
 };
 exports.createWorkshopBookingRepo = createWorkshopBookingRepo;
-const getSlotBookedCount = async (bookingDate, startTime, endTime) => {
-    // Get all slot ids that overlap the requested time range
-    const matchingSlotIds = await getOverlappingSlotIds({ startTime, endTime });
-    const aggregation = await workshopBookingModel_1.default.aggregate([
-        {
-            $match: {
-                bookingDate,
-                slotId: {
-                    $in: matchingSlotIds,
-                },
-                ...seatHoldMatch(),
-                isDeleted: false,
-            },
-        },
-        { $group: seatTotalsGroup },
-    ]);
-    return countWithSlotLock(aggregation[0]);
-};
-exports.getSlotBookedCount = getSlotBookedCount;
 const createWorkshopOrderRepo = async (data, session) => {
     if (session) {
         const order = await workshopOrders_1.default.create([data], { session });
@@ -929,45 +846,6 @@ const discardPendingCheckoutRepo = async ({ bookingIds = [], orderId }) => {
     }
 };
 exports.discardPendingCheckoutRepo = discardPendingCheckoutRepo;
-/**
- * People holding seats in the slot (and every slot overlapping it) whose booking
- * was created at or before `upToBookingId`, that booking included. Run right
- * after a booking is written, it settles a race between two simultaneous
- * checkouts: bookings are ordered by _id, so exactly one of two competing
- * requests sees the overflow and backs out, never both and never neither.
- * `priorBookings` does the same for the rule that one booking owns the slot: any
- * other booking created ahead of this one means this one has lost it.
- */
-const getSeatsHeldUpToBookingRepo = async (bookingDate, startTime, endTime, upToBookingId) => {
-    const matchingSlotIds = await getOverlappingSlotIds({ startTime, endTime });
-    const aggregation = await workshopBookingModel_1.default.aggregate([
-        {
-            $match: {
-                bookingDate,
-                slotId: { $in: matchingSlotIds },
-                _id: { $lte: upToBookingId },
-                ...seatHoldMatch(),
-                isDeleted: false,
-            },
-        },
-        {
-            $group: {
-                _id: null,
-                totalPeople: { $sum: '$totalPeople' },
-                // Bookings created before this one, of any type. Not counting this
-                // booking itself; any other booking ahead of it owns the slot.
-                priorBookings: {
-                    $sum: { $cond: [{ $lt: ['$_id', upToBookingId] }, 1, 0] },
-                },
-            },
-        },
-    ]);
-    return {
-        people: aggregation.length > 0 ? aggregation[0].totalPeople : 0,
-        priorBookings: aggregation.length > 0 ? aggregation[0].priorBookings : 0,
-    };
-};
-exports.getSeatsHeldUpToBookingRepo = getSeatsHeldUpToBookingRepo;
 const getOrderByIdRepo = async (orderId) => {
     return await workshopOrders_1.default.findOne({ _id: orderId, isDeleted: false }).populate({
         path: 'items.bookingId',
@@ -1303,41 +1181,32 @@ const fetchPotteryWorkshopCapacity = async (data) => {
             endTime,
             isBlocked: true,
             reason: blockedTimes_1.SLOT_BLOCKED_REASON,
-            totalCapacity: (0, slotCapacity_1.resolveSlotCapacity)(data.bookingType, 0),
+            totalCapacity: (0, slotCapacity_1.isEventsBooking)(data.bookingType)
+                ? slotCapacity_1.EXCLUSIVE_EVENT_SLOT_CAPACITY
+                : slotCapacity_1.STANDARD_SLOT_CAPACITY,
             bookedCount: 0,
             remainingCapacity: 0,
         };
     }
-    // Find all slot ids that overlap the requested time range
-    const matchingSlotIds = await getOverlappingSlotIds({ startTime, endTime });
-    const aggregation = await workshopBookingModel_1.default.aggregate([
-        {
-            $match: {
-                bookingDate,
-                slotId: {
-                    $in: matchingSlotIds,
-                },
-                ...seatHoldMatch(),
-                isDeleted: false,
-            },
-        },
-        { $group: seatTotalsGroup },
-    ]);
-    const bookedCount = countWithSlotLock(aggregation[0]);
-    // An events booking is allowed 25 only while it has the slot to itself; once
-    // anything else is confirmed in an overlapping slot it drops to the ordinary
-    // shared-studio capacity.
-    const MAX_CAPACITY = (0, slotCapacity_1.resolveSlotCapacity)(data.bookingType, bookedCount);
-    const remainingCapacity = Math.max(0, MAX_CAPACITY - bookedCount);
+    // The number the page shows under a time slot, by the studio rules: a free
+    // event slot is 25; a regular workshop is 12 minus the guests already booked
+    // in any regular workshop at that time; anything an event, the lunch break or
+    // a full room has taken is 0.
+    const studio = await evaluateStudioSlot({
+        bookingDate,
+        slot: { startTime, endTime },
+        bookingType: data.bookingType,
+        guests: 0,
+    });
     return {
         bookingDate,
         startTime,
         endTime,
         isBlocked: false,
-        reason: null,
-        totalCapacity: MAX_CAPACITY,
-        bookedCount,
-        remainingCapacity,
+        reason: studio.reason,
+        totalCapacity: studio.capacity,
+        bookedCount: studio.booked,
+        remainingCapacity: studio.remaining,
     };
 };
 exports.fetchPotteryWorkshopCapacity = fetchPotteryWorkshopCapacity;

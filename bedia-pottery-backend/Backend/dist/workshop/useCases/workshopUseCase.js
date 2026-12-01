@@ -11,6 +11,7 @@ const slotCapacity_1 = require("../../utils/slotCapacity");
 const eventGuests_1 = require("../../utils/eventGuests");
 const workshopOptionPricing_1 = require("../../utils/workshopOptionPricing");
 const slotOverlap_1 = require("../../utils/slotOverlap");
+const studioRules_1 = require("../../utils/studioRules");
 const appError_1 = __importDefault(require("../../common/appError"));
 const httpStatus_1 = require("../../common/httpStatus");
 const careerRepo_1 = require("../../careers/repos/careerRepo");
@@ -372,18 +373,16 @@ const createWorkshopBookingUseCase = async (data) => {
             // if (bookedCount + totalRequestedPeople > slot.capacity) {
             //   throw new AppError('Slot capacity exceeded', HttpStatus.BAD_REQUEST);
             // }
-            const bookedCount = await (0, workshopRepo_1.getSlotBookedCount)(workshopInput.bookingDate, slot.startTime, slot.endTime);
-            // One booking owns a time window: any booking already in the slot closes it.
-            if (bookedCount > 0) {
-                throw new appError_1.default(slotCapacity_1.SLOT_UNAVAILABLE_REASON, httpStatus_1.HttpStatus.BAD_REQUEST);
-            }
-            // Events get 25 seats; everything else the studio's ordinary capacity.
-            if ((0, slotCapacity_1.isEventBlockedByExistingBookings)(data.bookingType, bookedCount, totalRequestedPeople)) {
-                throw new appError_1.default(slotCapacity_1.EVENT_SLOT_NOT_EXCLUSIVE_REASON, httpStatus_1.HttpStatus.BAD_REQUEST);
-            }
-            const MAX_CAPACITY = (0, slotCapacity_1.resolveSlotCapacity)(data.bookingType, bookedCount);
-            if (bookedCount + totalRequestedPeople > MAX_CAPACITY) {
-                throw new appError_1.default(`Only ${MAX_CAPACITY - bookedCount} seats remaining`, httpStatus_1.HttpStatus.BAD_REQUEST);
+            // The studio rules: regular workshops share 12 seats, an event needs the
+            // time completely free, and the lunch break and the gap after an event hold.
+            const studio = await (0, workshopRepo_1.evaluateStudioSlot)({
+                bookingDate: workshopInput.bookingDate,
+                slot,
+                bookingType: data.bookingType,
+                guests: totalRequestedPeople,
+            });
+            if (!studio.available) {
+                throw new appError_1.default(studio.reason || slotCapacity_1.SLOT_UNAVAILABLE_REASON, httpStatus_1.HttpStatus.BAD_REQUEST);
             }
         }
         let totalAmount = 0;
@@ -726,7 +725,7 @@ const getCartUseCase = async (userId) => {
     return { cart: updatedCart, removedExpiredItems: expiredIndexes.length };
 };
 exports.getCartUseCase = getCartUseCase;
-const CART_OVERLAP_MESSAGE = 'You already have a session in your cart at an overlapping time on this date. Only one booking can hold a time slot, so please choose another time.';
+const CART_OVERLAP_MESSAGE = 'You already have a session in your cart at an overlapping time on this date that the studio cannot run at the same time. Please choose another time.';
 exports.CART_OVERLAP_MESSAGE = CART_OVERLAP_MESSAGE;
 const addToCartUseCase = async (data) => {
     const { userId, workshopId, bookingDate, slotId, optionId, people, adult, child, handBuild, wheelPottery, bookingType = 'normal', workshopType, giftDetails, } = data;
@@ -773,10 +772,11 @@ const addToCartUseCase = async (data) => {
             items: [],
         });
     }
-    // One booking owns a time window, so a cart cannot hold two different sessions
-    // at overlapping times on the same day (which would be refused at checkout).
-    // Lines for the same session — same workshop and slot — belong together.
+    // The cart follows the studio rules too: two regular workshops at the same time
+    // share the room's 12 seats, but an event cannot share its time with anything.
+    // Lines for the same session - same workshop and slot - belong together.
     if (bookingType !== 'gift' && slot) {
+        const cartOthers = [];
         for (const item of cart.items) {
             if (!item.bookingDate || item.bookingDate !== bookingDate || !item.slotId)
                 continue;
@@ -786,8 +786,18 @@ const addToCartUseCase = async (data) => {
                 ? workshop
                 : await (0, workshopRepo_1.getWorkshopByIdRepo)(String(item.workshopId));
             const otherSlot = otherWorkshop?.defaultSlots?.find((s) => String(s._id) === String(item.slotId));
-            if (otherSlot &&
-                (0, slotOverlap_1.doSlotsOverlap)({ startTime: otherSlot.startTime, endTime: otherSlot.endTime }, { startTime: slot.startTime, endTime: slot.endTime })) {
+            if (otherSlot) {
+                cartOthers.push({
+                    id: String(item.slotId),
+                    type: item.bookingType,
+                    people: item.people,
+                    slot: { startTime: otherSlot.startTime, endTime: otherSlot.endTime },
+                });
+            }
+        }
+        if (cartOthers.length > 0) {
+            const inCart = (0, studioRules_1.evaluateSlot)({ type: bookingType, slot, guests: people, others: cartOthers });
+            if (!inCart.available) {
                 throw new appError_1.default(CART_OVERLAP_MESSAGE, 400);
             }
         }
@@ -1114,18 +1124,14 @@ const checkoutCartUseCase = async (data) => {
                 //   group.bookingDate,
                 //   group.slotId,
                 // );
-                const bookedCount = await (0, workshopRepo_1.getSlotBookedCount)(group.bookingDate, slot.startTime, slot.endTime);
-                // One booking owns a time window: any booking already in the slot closes it.
-                if (bookedCount > 0) {
-                    throw new appError_1.default(slotCapacity_1.SLOT_UNAVAILABLE_REASON, 400);
-                }
-                // Events get 25 seats; everything else the studio's ordinary capacity.
-                if ((0, slotCapacity_1.isEventBlockedByExistingBookings)(group.bookingType, bookedCount, totalPeople)) {
-                    throw new appError_1.default(slotCapacity_1.EVENT_SLOT_NOT_EXCLUSIVE_REASON, 400);
-                }
-                const MAX_CAPACITY = (0, slotCapacity_1.resolveSlotCapacity)(group.bookingType, bookedCount);
-                if (bookedCount + totalPeople > MAX_CAPACITY) {
-                    throw new appError_1.default('Slot capacity exceeded', 400);
+                const studio = await (0, workshopRepo_1.evaluateStudioSlot)({
+                    bookingDate: group.bookingDate,
+                    slot,
+                    bookingType: group.bookingType,
+                    guests: totalPeople,
+                });
+                if (!studio.available) {
+                    throw new appError_1.default(studio.reason || slotCapacity_1.SLOT_UNAVAILABLE_REASON, 400);
                 }
             }
             let totalAmount = 0;
@@ -1297,19 +1303,6 @@ const potteryBookingUseCase = async (data) => {
                 return existingCheckout;
         }
         const entries = workshops;
-        // The confirmed-booking count read per entry below cannot see the rest of
-        // this same payload, so an event sharing its slot with another entry in the
-        // request would slip through. Catch that here, before any booking is written.
-        const eventSlotSharedWithinRequest = entries.some((entry) => {
-            if (!(0, slotCapacity_1.isEventsBooking)(entry.bookingType) || !entry.bookingDate)
-                return false;
-            return entries.some((other) => other !== entry &&
-                other.bookingDate === entry.bookingDate &&
-                String(other.slotId) === String(entry.slotId));
-        });
-        if (eventSlotSharedWithinRequest) {
-            throw new appError_1.default(slotCapacity_1.EVENT_SLOT_NOT_EXCLUSIVE_REASON, 400);
-        }
         // PASS 1 — validate and price every entry. Nothing is persisted here.
         const preparedEntries = [];
         for (const entry of entries) {
@@ -1356,18 +1349,14 @@ const potteryBookingUseCase = async (data) => {
             const totalPeople = entry.items.reduce((sum, i) => sum + i.people, 0);
             (0, eventGuests_1.assertEventGuestCount)(entry.bookingType, entry.items);
             if (!isGift && slot) {
-                const bookedCount = await (0, workshopRepo_1.getSlotBookedCount)(entry.bookingDate, slot.startTime, slot.endTime);
-                // One booking owns a time window: any booking already in the slot closes it.
-                if (bookedCount > 0) {
-                    throw new appError_1.default(slotCapacity_1.SLOT_UNAVAILABLE_REASON, 400);
-                }
-                // Events get 25 seats; everything else the studio's ordinary capacity.
-                if ((0, slotCapacity_1.isEventBlockedByExistingBookings)(entry.bookingType, bookedCount, totalPeople)) {
-                    throw new appError_1.default(slotCapacity_1.EVENT_SLOT_NOT_EXCLUSIVE_REASON, 400);
-                }
-                const MAX_CAPACITY = (0, slotCapacity_1.resolveSlotCapacity)(entry.bookingType, bookedCount);
-                if (bookedCount + totalPeople > MAX_CAPACITY) {
-                    throw new appError_1.default('Slot capacity exceeded', 400);
+                const studio = await (0, workshopRepo_1.evaluateStudioSlot)({
+                    bookingDate: entry.bookingDate,
+                    slot,
+                    bookingType: entry.bookingType,
+                    guests: totalPeople,
+                });
+                if (!studio.available) {
+                    throw new appError_1.default(studio.reason || slotCapacity_1.SLOT_UNAVAILABLE_REASON, 400);
                 }
             }
             let totalAmount = 0;
@@ -1411,19 +1400,37 @@ const potteryBookingUseCase = async (data) => {
                 grandTotal,
             });
         }
-        // One booking owns a time window, so two sessions in this same request at
-        // overlapping times on the same day cannot both be booked. The slot checks
-        // above only see bookings already saved, not the rest of this request.
-        for (let i = 0; i < preparedEntries.length; i += 1) {
-            for (let j = i + 1; j < preparedEntries.length; j += 1) {
-                const a = preparedEntries[i];
-                const b = preparedEntries[j];
-                if (a.isGift || b.isGift || !a.slot || !b.slot)
-                    continue;
-                if (a.entry.bookingDate === b.entry.bookingDate &&
-                    (0, slotOverlap_1.doSlotsOverlap)({ startTime: a.slot.startTime, endTime: a.slot.endTime }, { startTime: b.slot.startTime, endTime: b.slot.endTime })) {
-                    throw new appError_1.default('Two of the selected sessions are at the same time. Please book them separately.', 400);
-                }
+        // The checks above only see bookings already saved, not the other lines of this
+        // same request. Check each line again together with the rest: two regular
+        // workshops at one time may share the 12 seats, but they must fit together,
+        // and an event cannot share its time with any other line.
+        for (const prepared of preparedEntries) {
+            if (prepared.isGift || !prepared.slot)
+                continue;
+            const sameRequest = preparedEntries
+                .filter((other) => other !== prepared &&
+                !other.isGift &&
+                other.slot &&
+                other.entry.bookingDate === prepared.entry.bookingDate)
+                .map((other) => ({
+                id: String(other.entry.slotId),
+                type: other.entry.bookingType,
+                people: other.totalPeople,
+                slot: { startTime: other.slot.startTime, endTime: other.slot.endTime },
+            }));
+            if (sameRequest.length === 0)
+                continue;
+            const together = await (0, workshopRepo_1.evaluateStudioSlot)({
+                bookingDate: prepared.entry.bookingDate,
+                slot: prepared.slot,
+                bookingType: prepared.entry.bookingType,
+                guests: prepared.totalPeople,
+                extra: sameRequest,
+            });
+            if (!together.available) {
+                throw new appError_1.default(/^Only \d+ seats/.test(together.reason || '')
+                    ? together.reason
+                    : 'Two of the selected sessions are at the same time. Please book them separately.', 400);
             }
         }
         // PASS 2 — everything checked out, so write the bookings and the order.
@@ -1467,14 +1474,10 @@ const potteryBookingUseCase = async (data) => {
             // if it pushed the slot over capacity, this request is the one that
             // loses the race and gives everything back.
             if (!isGift && prepared.slot) {
-                const { people: heldUpToThis, priorBookings } = await (0, workshopRepo_1.getSeatsHeldUpToBookingRepo)(entry.bookingDate, prepared.slot.startTime, prepared.slot.endTime, booking._id);
-                const heldBeforeThis = heldUpToThis - totalPeople;
-                // A booking created ahead of this one owns the slot.
-                if (priorBookings > 0) {
+                // The booking saved first keeps the time; this one backs out if an
+                // earlier booking leaves no room for it under the studio rules.
+                if (await (0, workshopRepo_1.studioBookingLostRace)({ bookingDate: entry.bookingDate, slot: prepared.slot, booking })) {
                     throw new appError_1.default(slotCapacity_1.SLOT_UNAVAILABLE_REASON, 400);
-                }
-                if (heldUpToThis > (0, slotCapacity_1.resolveSlotCapacity)(entry.bookingType, heldBeforeThis)) {
-                    throw new appError_1.default('Slot capacity exceeded', 400);
                 }
             }
             orderSubtotal += totalAmount;
@@ -1696,13 +1699,19 @@ const confirmGiftRedemptionUseCase = async (data) => {
     }
     // A voucher cannot be redeemed into a window the studio has closed.
     await (0, blockedTimeUseCase_1.assertSlotNotBlocked)(bookingDate, slot);
-    const bookedCount = await (0, workshopRepo_1.getSlotBookedCount)(bookingDate, slot.startTime, slot.endTime);
-    // One booking owns a time window: any booking already in the slot closes it.
-    if (bookedCount > 0) {
-        throw new appError_1.default(slotCapacity_1.SLOT_UNAVAILABLE_REASON, httpStatus_1.HttpStatus.BAD_REQUEST);
-    }
-    if (booking.totalPeople > (0, slotCapacity_1.resolveSlotCapacity)(booking.bookingType, bookedCount)) {
+    // A voucher is a regular workshop: it shares the 12 seats, and cannot be used in
+    // an event's time, the gap after an event, or the lunch break.
+    if (booking.totalPeople > slotCapacity_1.STANDARD_SLOT_CAPACITY) {
         throw new appError_1.default('This voucher has more guests than a time slot can seat.', httpStatus_1.HttpStatus.BAD_REQUEST);
+    }
+    const studio = await (0, workshopRepo_1.evaluateStudioSlot)({
+        bookingDate,
+        slot,
+        bookingType: booking.bookingType,
+        guests: booking.totalPeople,
+    });
+    if (!studio.available) {
+        throw new appError_1.default(studio.reason || slotCapacity_1.SLOT_UNAVAILABLE_REASON, httpStatus_1.HttpStatus.BAD_REQUEST);
     }
     // Redeeming makes a second booking for the session; the voucher's own booking
     // stays as the sale. The voucher is claimed first, in one step that only one
@@ -1724,10 +1733,7 @@ const confirmGiftRedemptionUseCase = async (data) => {
         // moment. Now that the session holds its seats, count again: if it pushed the
         // slot over capacity (or an event took the slot ahead of it), this request
         // loses the race and gives everything back.
-        const { people: heldUpToThis, priorBookings } = await (0, workshopRepo_1.getSeatsHeldUpToBookingRepo)(bookingDate, slot.startTime, slot.endTime, sessionBooking._id);
-        const heldBeforeThis = heldUpToThis - booking.totalPeople;
-        if (priorBookings > 0 ||
-            heldUpToThis > (0, slotCapacity_1.resolveSlotCapacity)(booking.bookingType, heldBeforeThis)) {
+        if (await (0, workshopRepo_1.studioBookingLostRace)({ bookingDate, slot, booking: sessionBooking })) {
             throw new appError_1.default(slotCapacity_1.SLOT_UNAVAILABLE_REASON, httpStatus_1.HttpStatus.BAD_REQUEST);
         }
         await (0, workshopRepo_1.linkRedeemedGiftBookingRepo)(booking._id, sessionBooking._id);

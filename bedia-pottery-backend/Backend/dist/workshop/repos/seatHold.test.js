@@ -15,17 +15,18 @@ const mockSlot = {
     capacity: 12,
 };
 const mockWorkshop = { _id: 'w1', defaultSlots: [mockSlot], nonAvailabilityDates: [], nonAvailabilityDays: [] };
+let mockBookings = [];
 jest.mock('../models/workshopModel', () => ({
     __esModule: true,
     default: {
         findOne: jest.fn(async () => mockWorkshop),
-        find: jest.fn(async () => [mockWorkshop]),
+        find: jest.fn(() => ({ select: () => ({ lean: async () => [mockWorkshop] }) })),
     },
 }));
 jest.mock('../models/workshopBookingModel', () => ({
     __esModule: true,
     default: {
-        aggregate: jest.fn(async () => []),
+        find: jest.fn(() => ({ select: () => ({ lean: async () => mockBookings }) })),
         updateMany: jest.fn(async () => ({})),
         updateOne: jest.fn(async () => ({})),
         findOneAndUpdate: jest.fn(async () => ({})),
@@ -42,7 +43,10 @@ const workshopRepo_1 = require("./workshopRepo");
 const bookingModel = require('../models/workshopBookingModel').default;
 const orderModel = require('../models/workshopOrders').default;
 describe('seat holds', () => {
-    beforeEach(() => jest.clearAllMocks());
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockBookings = [];
+    });
     it('counts confirmed bookings and unexpired pending holds, nothing else', () => {
         const now = new Date('2099-01-01T10:00:00Z');
         const match = (0, workshopRepo_1.seatHoldMatch)(now);
@@ -51,20 +55,30 @@ describe('seat holds', () => {
             { bookingStatus: 'pending', paymentStatus: 'pending', holdExpiresAt: { $gt: now } },
         ]);
     });
-    it('the booked-seat count used when creating a booking includes pending holds', async () => {
-        await (0, workshopRepo_1.getSlotBookedCount)('2099-03-02', mockSlot.startTime, mockSlot.endTime);
-        const pipeline = bookingModel.aggregate.mock.calls[0][0];
-        const $match = pipeline[0].$match;
-        expect($match.$or).toHaveLength(2);
-        expect($match.$or[1].holdExpiresAt.$gt).toBeInstanceOf(Date);
-        expect($match.isDeleted).toBe(false);
+    it('the bookings that hold the studio on a date include pending holds', async () => {
+        await (0, workshopRepo_1.getStudioBookingsOnDate)('2099-03-02');
+        const query = bookingModel.find.mock.calls[0][0];
+        expect(query.bookingDate).toBe('2099-03-02');
+        expect(query.$or).toHaveLength(2);
+        expect(query.$or[1].holdExpiresAt.$gt).toBeInstanceOf(Date);
+        expect(query.isDeleted).toBe(false);
     });
-    it('the seats-held-up-to-a-booking count only looks at bookings created at or before it', async () => {
-        const bookingId = '6a8d776872270315b88c5f10';
-        await (0, workshopRepo_1.getSeatsHeldUpToBookingRepo)('2099-03-02', mockSlot.startTime, mockSlot.endTime, bookingId);
-        const $match = bookingModel.aggregate.mock.calls[0][0][0].$match;
-        expect($match._id).toEqual({ $lte: bookingId });
-        expect($match.$or).toHaveLength(2);
+    it('each booking comes back with its slot times and type, so the studio rules can use it', async () => {
+        mockBookings = [{ _id: 'b1', bookingType: 'pottery', totalPeople: 4, slotId: mockSlotId }];
+        const bookings = await (0, workshopRepo_1.getStudioBookingsOnDate)('2099-03-02');
+        expect(bookings).toEqual([
+            { id: 'b1', type: 'pottery', people: 4, slot: { startTime: '10:30 AM', endTime: '12:00 PM' } },
+        ]);
+    });
+    it('the race check leaves out the booking that is checking, so it is not blocked by itself', async () => {
+        const own = { _id: '6a8d776872270315b88c5f10', bookingType: 'events', totalPeople: 14, slotId: mockSlotId };
+        mockBookings = [own];
+        const lost = await (0, workshopRepo_1.studioBookingLostRace)({
+            bookingDate: '2099-03-02',
+            slot: { startTime: '10:30 AM', endTime: '12:30 PM' },
+            booking: { _id: own._id, bookingType: 'events', totalPeople: 14 },
+        });
+        expect(lost).toBe(false);
     });
     it('the hold lasts 30 minutes, the length of a Stripe Checkout session', () => {
         const from = Date.UTC(2099, 0, 1, 10, 0, 0);

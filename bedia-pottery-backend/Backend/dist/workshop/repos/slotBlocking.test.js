@@ -13,36 +13,36 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const SLOT_ID = '6a8d776872270315b88c5dde';
 const WORKSHOP_ID = '6a8d776872270315b88c5000';
 const DATE = '2026-10-05';
-const slot1 = {
+const mockSlot1 = {
     _id: { toString: () => SLOT_ID },
     label: 'slot 1',
     startTime: '10:30 AM',
     endTime: '12:00 PM',
     capacity: 12,
 };
-const workshop = {
+const mockWorkshop = {
     _id: WORKSHOP_ID,
-    defaultSlots: [slot1],
+    defaultSlots: [mockSlot1],
     nonAvailabilityDates: [],
     nonAvailabilityDays: [],
 };
-let blocks = [];
+let mockBlocks = [];
 jest.mock('../models/workshopModel', () => ({
     __esModule: true,
     default: {
-        findOne: jest.fn(async () => workshop),
-        find: jest.fn(async () => [workshop]),
+        findOne: jest.fn(async () => mockWorkshop),
+        find: jest.fn(() => ({ select: () => ({ lean: async () => [mockWorkshop] }) })),
     },
 }));
 jest.mock('../models/workshopBookingModel', () => ({
     __esModule: true,
-    default: { aggregate: jest.fn(async () => []) },
+    default: { find: jest.fn(() => ({ select: () => ({ lean: async () => [] }) })) },
 }));
 jest.mock('../../studio/models/blockedTimeModel', () => ({
     __esModule: true,
     default: {
         find: jest.fn((query) => ({
-            lean: async () => blocks.filter((block) => block.date === query.date),
+            lean: async () => mockBlocks.filter((block) => block.date === query.date),
         })),
     },
 }));
@@ -59,7 +59,7 @@ const availabilityRequest = {
 };
 const capacityRequest = { bookingDate: DATE, startTime: '10:30 AM', endTime: '12:00 PM' };
 beforeEach(() => {
-    blocks = [];
+    mockBlocks = [];
 });
 describe.each([
     ['a block on exactly that slot', { date: DATE, startTime: '10:30 AM', endTime: '12:00 PM' }],
@@ -67,7 +67,7 @@ describe.each([
     ['an all-slots block', { date: DATE, allSlots: true }],
 ])('with %s', (_label, block) => {
     beforeEach(() => {
-        blocks = [{ reason: 'Private hire', ...block }];
+        mockBlocks = [{ reason: 'Private hire', ...block }];
     });
     it('/availability reports the slot unavailable', async () => {
         await expect((0, workshopRepo_1.fetchWorkshopAvailability)(availabilityRequest)).resolves.toEqual({
@@ -101,7 +101,7 @@ describe('without a covering block', () => {
             [{ date: DATE, startTime: '12:00 PM', endTime: '1:30 PM', reason: 'x' }],
         ],
     ])('all three endpoints stay open with %s', async (_label, list) => {
-        blocks = list;
+        mockBlocks = list;
         await expect((0, workshopRepo_1.fetchWorkshopAvailability)(availabilityRequest)).resolves.toMatchObject({
             available: true,
             isBlocked: false,

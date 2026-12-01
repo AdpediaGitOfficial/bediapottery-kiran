@@ -16,8 +16,11 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const mockStore = {
     orders: [],
     bookings: [],
-    heldBeforeNewBooking: 0,
-    priorBookings: 0,
+    // Other customers' bookings the studio already holds: { id, type, people, slot }.
+    studio: [],
+    // Bookings that appear between the availability check and the write, created
+    // ahead of this one (a racing checkout).
+    racers: [],
     nextId: 1,
 };
 const mockId = () => String(mockStore.nextId++).padStart(24, '0');
@@ -42,7 +45,20 @@ jest.mock('../../config/stripe', () => ({
 jest.mock('../repos/workshopRepo', () => ({
     seatHoldExpiry: (from = Date.now()) => new Date(from + 30 * 60 * 1000),
     getWorkshopByIdRepo: jest.fn(async () => mockStore.workshop),
-    getSlotBookedCount: jest.fn(async () => mockStore.heldBeforeNewBooking),
+    // The real studio rules over the fake store.
+    evaluateStudioSlot: jest.fn(async ({ slot, bookingType, guests, extra = [] }) => require('../../utils/studioRules').evaluateSlot({
+        type: bookingType,
+        slot: { startTime: slot.startTime, endTime: slot.endTime },
+        guests,
+        others: [...mockStore.studio, ...extra],
+    })),
+    studioBookingLostRace: jest.fn(async ({ slot, booking }) => require('../../utils/studioRules').raceLost({
+        type: booking.bookingType,
+        people: booking.totalPeople,
+        id: booking._id,
+        slot: { startTime: slot.startTime, endTime: slot.endTime },
+        others: [...mockStore.studio, ...mockStore.racers],
+    })),
     createWorkshopBookingRepo: jest.fn(async (data) => {
         const booking = { _id: mockId(), isDeleted: false, ...data };
         mockStore.bookings.push(booking);
@@ -82,13 +98,6 @@ jest.mock('../repos/workshopRepo', () => ({
             delete order.checkoutKey;
         }
     }),
-    getSeatsHeldUpToBookingRepo: jest.fn(async (date, start, end, bookingId) => {
-        const own = mockStore.bookings.find((b) => b._id === bookingId);
-        return {
-            people: mockStore.heldBeforeNewBooking + own.totalPeople,
-            priorBookings: mockStore.priorBookings,
-        };
-    }),
 }));
 const workshopUseCase_1 = require("./workshopUseCase");
 const { SLOT_UNAVAILABLE_REASON } = require("../../utils/slotCapacity");
@@ -104,7 +113,7 @@ const buildWorkshop = () => ({
     nonAvailabilityDays: [],
     nonAvailabilityDates: [],
     defaultSlots: [
-        { _id: idOf(SLOT_ID), startTime: '10:30 AM', endTime: '12:00 PM', capacity: 12 },
+        { _id: idOf(SLOT_ID), startTime: '6:00 PM', endTime: '7:30 PM', capacity: 12 },
     ],
     options: [{ _id: OPTION_ID, title: 'Air-Dry Clay', price: 100, currency: 'AED' }],
 });
@@ -130,8 +139,8 @@ const request = (overrides = {}) => ({
 beforeEach(() => {
     mockStore.orders = [];
     mockStore.bookings = [];
-    mockStore.heldBeforeNewBooking = 0;
-    mockStore.priorBookings = 0;
+    mockStore.studio = [];
+    mockStore.racers = [];
     mockStore.nextId = 1;
     mockStore.workshop = buildWorkshop();
     jest.clearAllMocks();
@@ -201,60 +210,100 @@ describe('potteryBookingUseCase — duplicate submits', () => {
         expect(mockStore.orders).toHaveLength(2);
     });
 });
+// What the studio already holds, in the shape the rules use.
+const REGULAR_6PM = { startTime: '6:00 PM', endTime: '7:30 PM' };
+const EVENT_6PM = { startTime: '6:00 PM', endTime: '8:00 PM' };
+const held = (type, people, slot, n = 0) => ({ id: String(n).padStart(24, '0'), type, people, slot });
 describe('potteryBookingUseCase — seats', () => {
-    it('rejects up front when the slot already has a booking, however small', async () => {
-        mockStore.heldBeforeNewBooking = 2;
+    it('rejects up front when an event holds that time', async () => {
+        mockStore.studio = [held('events', 14, EVENT_6PM)];
         await expect((0, workshopUseCase_1.potteryBookingUseCase)(request())).rejects.toMatchObject({
             message: SLOT_UNAVAILABLE_REASON,
         });
         expect(mockStore.bookings).toHaveLength(0);
     });
-    it('backs out when a racing checkout took the slot between the check and the write', async () => {
-        const repo = require('../repos/workshopRepo');
-        // The first count still looks free (nobody had written yet) ...
-        repo.getSlotBookedCount.mockResolvedValueOnce(0);
-        // ... but once this booking exists, another one was created ahead of it.
-        mockStore.heldBeforeNewBooking = 2;
-        mockStore.priorBookings = 1;
+    it('shares the room: books when seats remain after other regular bookings', async () => {
+        mockStore.studio = [held('pottery', 5, REGULAR_6PM), held('normal', 3, REGULAR_6PM, 1)];
+        await expect((0, workshopUseCase_1.potteryBookingUseCase)(request())).resolves.toHaveProperty('checkoutUrl');
+        expect(mockStore.bookings.filter((b) => !b.isDeleted)).toHaveLength(1);
+    });
+    it('says how many seats are left when the room cannot take this booking', async () => {
+        mockStore.studio = [held('pottery', 11, REGULAR_6PM)];
+        await expect((0, workshopUseCase_1.potteryBookingUseCase)(request())).rejects.toMatchObject({
+            message: 'Only 1 seats remaining',
+        });
+        expect(mockStore.bookings).toHaveLength(0);
+    });
+    it('backs out when an event took the time between the check and the write', async () => {
+        // The check still looks free (nobody had written yet) ...
+        // ... but once this booking exists, an event was created ahead of it.
+        mockStore.racers = [held('events', 14, EVENT_6PM)];
         await expect((0, workshopUseCase_1.potteryBookingUseCase)(request())).rejects.toMatchObject({
             message: SLOT_UNAVAILABLE_REASON,
         });
         expect(mockStore.bookings.every((b) => b.isDeleted)).toBe(true);
         expect(stripe_1.stripe.checkout.sessions.create).not.toHaveBeenCalled();
     });
-    it('backs out when any booking was created ahead of it in the same slot, even with seats to spare', async () => {
-        const repo = require('../repos/workshopRepo');
-        repo.getSlotBookedCount.mockResolvedValueOnce(0);
-        // Only 2 people held in total, so there are seats — but the slot belongs to the earlier booking.
-        mockStore.priorBookings = 1;
+    it('backs out when racing bookings created ahead of it leave no room', async () => {
+        mockStore.racers = [held('pottery', 11, REGULAR_6PM)]; // this booking has 2 people: 13 > 12
         await expect((0, workshopUseCase_1.potteryBookingUseCase)(request())).rejects.toMatchObject({
             message: SLOT_UNAVAILABLE_REASON,
         });
         expect(mockStore.bookings.every((b) => b.isDeleted)).toBe(true);
         expect(stripe_1.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+    });
+    it('keeps its booking when racing bookings ahead of it still leave room', async () => {
+        mockStore.racers = [held('pottery', 5, REGULAR_6PM)]; // 5 + 2 = 7 <= 12
+        await expect((0, workshopUseCase_1.potteryBookingUseCase)(request())).resolves.toHaveProperty('checkoutUrl');
+        expect(mockStore.bookings.filter((b) => !b.isDeleted)).toHaveLength(1);
     });
     it('an event booking is not blocked by itself', async () => {
         const events = request();
         events.workshops[0].bookingType = 'events';
         events.workshops[0].items[0].people = 12;
+        // the event slot of this workshop, 6:00 - 8:00 PM
+        mockStore.workshop.defaultSlots.push({ _id: idOf('6a8d776872270315b88c5de1'), startTime: '6:00 PM', endTime: '8:00 PM', capacity: 25 });
+        events.workshops[0].slotId = '6a8d776872270315b88c5de1';
         await expect((0, workshopUseCase_1.potteryBookingUseCase)(events)).resolves.toHaveProperty('checkoutUrl');
         expect(mockStore.bookings.filter((b) => !b.isDeleted)).toHaveLength(1);
     });
     describe('two sessions in the same cart', () => {
         const SLOT_B = '6a8d776872270315b88c5ddf';
         const SLOT_C = '6a8d776872270315b88c5de0';
-        const secondEntry = (slotId) => {
+        const SLOT_EVENT = '6a8d776872270315b88c5de2';
+        const secondEntry = (slotId, overrides = {}) => {
             const second = JSON.parse(JSON.stringify(request().workshops[0]));
             second.slotId = slotId;
-            return second;
+            return { ...second, ...overrides };
         };
         beforeEach(() => {
-            // B overlaps the first slot (10:30 - 12:00); C is in the afternoon.
-            mockStore.workshop.defaultSlots.push({ _id: idOf(SLOT_B), startTime: '11:00 AM', endTime: '1:00 PM', capacity: 12 }, { _id: idOf(SLOT_C), startTime: '2:00 PM', endTime: '3:30 PM', capacity: 12 });
+            // B is a regular slot at the same time as the first one; C is in the afternoon;
+            // the event slot runs 6:00 - 8:00 PM.
+            mockStore.workshop.defaultSlots.push({ _id: idOf(SLOT_B), startTime: '6:00 PM', endTime: '7:30 PM', capacity: 12 }, { _id: idOf(SLOT_C), startTime: '2:00 PM', endTime: '3:30 PM', capacity: 12 }, { _id: idOf(SLOT_EVENT), startTime: '6:00 PM', endTime: '8:00 PM', capacity: 25 });
         });
-        it('are refused when they are at overlapping times on the same day, as one booking owns a window', async () => {
+        it('two regular sessions at the same time are accepted when together they fit the 12 seats', async () => {
             const cart = request();
             cart.workshops.push(secondEntry(SLOT_B));
+            await expect((0, workshopUseCase_1.potteryBookingUseCase)(cart)).resolves.toHaveProperty('checkoutUrl');
+            expect(mockStore.bookings.filter((b) => !b.isDeleted)).toHaveLength(2);
+        });
+        it('are refused, with the seats left, when together they are more than 12', async () => {
+            const cart = request();
+            cart.workshops[0].items[0].people = 7;
+            const second = secondEntry(SLOT_B);
+            second.items[0].people = 7;
+            cart.workshops.push(second);
+            await expect((0, workshopUseCase_1.potteryBookingUseCase)(cart)).rejects.toMatchObject({
+                message: 'Only 5 seats remaining',
+            });
+            expect(mockStore.bookings).toHaveLength(0);
+            expect(stripe_1.stripe.checkout.sessions.create).not.toHaveBeenCalled();
+        });
+        it('a regular session and an event at overlapping times are refused', async () => {
+            const cart = request();
+            const event = secondEntry(SLOT_EVENT, { bookingType: 'events' });
+            event.items[0].people = 12;
+            cart.workshops.push(event);
             await expect((0, workshopUseCase_1.potteryBookingUseCase)(cart)).rejects.toMatchObject({
                 message: 'Two of the selected sessions are at the same time. Please book them separately.',
             });

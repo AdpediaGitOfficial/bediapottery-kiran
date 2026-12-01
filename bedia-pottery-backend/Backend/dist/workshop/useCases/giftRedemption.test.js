@@ -13,8 +13,11 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const mockStore = {
     bookings: [],
     workshop: null,
-    heldBeforeSession: 0,
-    priorBookings: 0,
+    // Other customers' bookings the studio already holds: { id, type, people, slot }.
+    studio: [],
+    // Bookings that appear between the availability check and the write, created
+    // ahead of the session (a racing checkout).
+    racers: [],
     nextId: 1,
 };
 const mockId = () => `6a8d7768722703150000${String(mockStore.nextId++).padStart(4, '0')}`;
@@ -32,7 +35,20 @@ jest.mock('../../studio/useCases/blockedTimeUseCase', () => ({
 jest.mock('../repos/workshopRepo', () => ({
     getBookingByVoucherCodeRepo: jest.fn(async (id, code) => mockStore.bookings.find((b) => b._id === id && b.giftDetails && b.giftDetails.voucherCode === code && b.bookingType === 'gift' && !b.isDeleted) || null),
     getWorkshopByIdRepo: jest.fn(async () => mockStore.workshop),
-    getSlotBookedCount: jest.fn(async () => mockStore.heldBeforeSession),
+    // The real studio rules over the fake store.
+    evaluateStudioSlot: jest.fn(async ({ slot, bookingType, guests }) => require('../../utils/studioRules').evaluateSlot({
+        type: bookingType,
+        slot: { startTime: slot.startTime, endTime: slot.endTime },
+        guests,
+        others: mockStore.studio,
+    })),
+    studioBookingLostRace: jest.fn(async ({ slot, booking }) => require('../../utils/studioRules').raceLost({
+        type: booking.bookingType,
+        people: booking.totalPeople,
+        id: booking._id,
+        slot: { startTime: slot.startTime, endTime: slot.endTime },
+        others: [...mockStore.studio, ...mockStore.racers],
+    })),
     // One synchronous check-and-set, like the single database update it stands for.
     claimGiftVoucherRepo: jest.fn(async (id, code) => {
         const booking = mockStore.bookings.find((b) => b._id === String(id) && b.giftDetails.voucherCode === code);
@@ -53,13 +69,6 @@ jest.mock('../repos/workshopRepo', () => ({
         mockStore.bookings.push(booking);
         return booking;
     }),
-    getSeatsHeldUpToBookingRepo: jest.fn(async (date, start, end, id) => {
-        const own = mockStore.bookings.find((b) => b._id === id);
-        return {
-            people: mockStore.heldBeforeSession + own.totalPeople,
-            priorBookings: mockStore.priorBookings,
-        };
-    }),
     linkRedeemedGiftBookingRepo: jest.fn(async (purchaseId, sessionId) => {
         mockStore.bookings.find((b) => b._id === String(purchaseId)).redeemedBookingId = sessionId;
     }),
@@ -78,10 +87,14 @@ const CODE = 'BPAB12CD';
 const slot = {
     _id: { toString: () => SLOT_ID },
     label: 'slot 1',
-    startTime: '10:30 AM',
-    endTime: '12:00 PM',
+    startTime: '6:00 PM',
+    endTime: '7:30 PM',
     capacity: 12,
 };
+// What the studio can already hold at that time, in the shape the rules use.
+const REGULAR_6PM = { startTime: '6:00 PM', endTime: '7:30 PM' };
+const EVENT_6PM = { startTime: '6:00 PM', endTime: '8:00 PM' };
+const held = (type, people, slot, n = 0) => ({ id: String(n).padStart(24, '0'), type, people, slot });
 const makePurchase = (overrides = {}) => ({
     _id: PURCHASE_ID,
     isDeleted: false,
@@ -134,8 +147,8 @@ beforeEach(() => {
     jest.clearAllMocks();
     mockStore.bookings = [makePurchase()];
     mockStore.workshop = { _id: WORKSHOP_ID, title: 'Pottery Wheel Workshop', defaultSlots: [slot] };
-    mockStore.heldBeforeSession = 0;
-    mockStore.priorBookings = 0;
+    mockStore.studio = [];
+    mockStore.racers = [];
     mockStore.nextId = 1;
     process.env.CC_EMAIL = 'studio@example.com';
 });
@@ -151,8 +164,8 @@ describe('redeeming a gift voucher makes a second booking', () => {
         expect(session).toMatchObject({
             bookingDate: '2099-03-02',
             slotId: SLOT_ID,
-            startTime: '10:30 AM',
-            endTime: '12:00 PM',
+            startTime: '6:00 PM',
+            endTime: '7:30 PM',
             totalPeople: 2,
             bookingStatus: 'confirmed',
             paymentStatus: 'paid',
@@ -274,11 +287,9 @@ describe('a voucher can be redeemed once', () => {
     });
 });
 describe('when the session cannot be kept', () => {
-    it('gives the voucher back when someone else took the slot at the same moment', async () => {
-        // The first count looks free; once the session exists, another booking is ahead of it.
-        workshopRepo_1.getSlotBookedCount.mockResolvedValueOnce(0);
-        mockStore.heldBeforeSession = 2;
-        mockStore.priorBookings = 1;
+    it('gives the voucher back when an event took the time at the same moment', async () => {
+        // The check looks free; once the session exists, an event is ahead of it.
+        mockStore.racers = [held('events', 14, EVENT_6PM)];
         await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request())).rejects.toMatchObject({
             message: SLOT_UNAVAILABLE_REASON,
         });
@@ -287,24 +298,54 @@ describe('when the session cannot be kept', () => {
         expect(purchase().redeemedAt).toBeUndefined();
         expect(mail.sendWorkshopBookingConfirmationMail).not.toHaveBeenCalled();
         // The recipient can try again with another slot.
-        mockStore.heldBeforeSession = 0;
-        mockStore.priorBookings = 0;
+        mockStore.racers = [];
         await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request())).resolves.toHaveProperty('bookingNumber');
     });
-    it('gives the voucher back when a booking of any kind took the slot ahead of it', async () => {
-        workshopRepo_1.getSlotBookedCount.mockResolvedValueOnce(0);
-        mockStore.priorBookings = 1;
+    it('gives the voucher back when racing bookings ahead of it fill the 12 seats', async () => {
+        mockStore.racers = [held('pottery', 11, REGULAR_6PM)]; // the voucher has 2 people: 13 > 12
         await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request())).rejects.toBeTruthy();
         expect(sessions()).toHaveLength(0);
         expect(purchase().giftStatus).toBe('completed');
     });
-    it('refuses a slot that already has a booking without touching the voucher', async () => {
-        mockStore.heldBeforeSession = 2;
+    it('refuses a time an event holds without touching the voucher', async () => {
+        mockStore.studio = [held('events', 14, EVENT_6PM)];
         await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request())).rejects.toMatchObject({
             message: SLOT_UNAVAILABLE_REASON,
         });
         expect(workshopRepo_1.claimGiftVoucherRepo).not.toHaveBeenCalled();
         expect(purchase().giftStatus).toBe('completed');
+    });
+});
+describe('the redeemed session shares the room like any regular workshop', () => {
+    it('is accepted when other regular bookings leave room for it', async () => {
+        mockStore.studio = [held('pottery', 5, REGULAR_6PM), held('normal', 4, REGULAR_6PM, 1)]; // 3 seats left, the voucher needs 2
+        await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request())).resolves.toHaveProperty('bookingNumber');
+        expect(sessions()).toHaveLength(1);
+    });
+    it('is refused, with the seats left, when they do not', async () => {
+        mockStore.studio = [held('pottery', 11, REGULAR_6PM)];
+        await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request())).rejects.toMatchObject({
+            message: 'Only 1 seats remaining',
+        });
+        expect(workshopRepo_1.claimGiftVoucherRepo).not.toHaveBeenCalled();
+        expect(purchase().giftStatus).toBe('completed');
+    });
+    it('cannot be redeemed into the lunch break', async () => {
+        mockStore.workshop = {
+            _id: WORKSHOP_ID,
+            title: 'Pottery Wheel Workshop',
+            defaultSlots: [{ ...slot, startTime: '12:00 PM', endTime: '1:30 PM' }],
+        };
+        await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request())).rejects.toMatchObject({
+            message: expect.stringMatching(/lunch/i),
+        });
+        expect(workshopRepo_1.claimGiftVoucherRepo).not.toHaveBeenCalled();
+    });
+    it('is refused for a voucher with more guests than the room seats', async () => {
+        mockStore.bookings = [makePurchase({ totalPeople: 13 })];
+        await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request())).rejects.toMatchObject({
+            message: 'This voucher has more guests than a time slot can seat.',
+        });
     });
 });
 describe('checks that were already there still apply', () => {

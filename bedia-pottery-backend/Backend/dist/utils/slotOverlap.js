@@ -1,21 +1,21 @@
 "use strict";
 /**
  * Studio capacity is shared by every workshop, so a slot is occupied whenever
- * ANY slot running at the same time already has bookings — not only when the
- * two slots begin at the same minute.
+ * ANY slot running at the same time already has bookings - not only when the
+ * two slots begin at the same minute. (How bookings share it is in
+ * studioRules.js; this file reads times and tells whether two slots overlap.)
  *
- * Regular slots run 1.5h and event slots run 2h, and the two grids are
- * staggered:
+ * The studio's schedule, Monday-Sunday:
  *
  *   Regular: 10:30 AM - 12:00 PM, 02:00 PM - 03:30 PM, 04:00 PM - 05:30 PM,
  *            06:00 PM - 07:30 PM, 08:00 PM - 09:30 PM
- *   Events:  10:30 AM - 12:30 PM, 01:30 PM - 03:30 PM, 04:00 PM - 06:00 PM,
- *            06:30 PM - 08:30 PM
+ *   Events:  10:30 AM - 12:30 PM, 01:00 PM - 03:00 PM, 03:30 PM - 05:30 PM,
+ *            06:00 PM - 08:00 PM
  *
- * So booking the 06:30 PM - 08:30 PM event slot must also count the bookings of
- * 06:00 PM - 07:30 PM (it is still running at 06:30 PM) and 08:00 PM - 09:30 PM
- * (it starts before the event ends at 08:30 PM). Comparing start times alone
- * misses both.
+ * So booking the 06:00 PM - 08:00 PM event slot must also count the bookings of
+ * 06:00 PM - 07:30 PM (it runs inside the event) and, because an event keeps the
+ * 30 minutes after it, 08:00 PM - 09:30 PM. Comparing start times alone misses
+ * both.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.doSlotsOverlap = exports.parseTimeToMinutes = void 0;
