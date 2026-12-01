@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.raceLost = exports.evaluateSlot = exports.checkSlotTimes = exports.occupiedSpan = exports.toSpan = exports.EVENT_LUNCH_LIMIT = exports.LUNCH_END = exports.LUNCH_START = exports.EVENT_GAP_MINUTES = exports.LUNCH_REASON = exports.INVALID_SLOT_REASON = void 0;
+exports.raceLost = exports.evaluateSlot = exports.checkSlotTimes = exports.occupiedSpan = exports.toSpan = exports.LUNCH_END = exports.LUNCH_START = exports.EVENT_GAP_MINUTES = exports.LUNCH_REASON = exports.INVALID_SLOT_REASON = void 0;
 /**
  * How the studio's time is shared. The studio is one room, so every workshop's
  * slots on a date are looked at together.
@@ -12,8 +12,9 @@ exports.raceLost = exports.evaluateSlot = exports.checkSlotTimes = exports.occup
  *    can use that time.
  *  - After an event nothing may start for 30 minutes. There is no gap before an
  *    event and none between regular workshops.
- *  - 12:00-1:00 PM is the lunch break: no regular workshop may run in it, and an
- *    event may only run into it up to 12:30.
+ *  - 12:00-1:00 PM is the lunch break: no regular workshop may run in it. A
+ *    private event sets its own hours (a full-day event may run through lunch);
+ *    it is protected by its own times plus the 30 minutes after.
  *
  * Everything here is pure (no database), so the rules can be tested on their own.
  * `slot` is `{ startTime, endTime }` ("10:30 AM"); an `other` booking is
@@ -26,8 +27,6 @@ exports.LUNCH_REASON = "This time slot falls in the studio's lunch break (12:00 
 exports.EVENT_GAP_MINUTES = 30;
 exports.LUNCH_START = 12 * 60;
 exports.LUNCH_END = 13 * 60;
-/** An event may run into the lunch break, but only up to here. */
-exports.EVENT_LUNCH_LIMIT = 12 * 60 + 30;
 /** `[start, end)` in minutes since midnight, or null for a slot that cannot be read or ends before it starts. */
 const toSpan = (slot) => {
     const start = (0, slotOverlap_1.parseTimeToMinutes)(slot?.startTime);
@@ -46,20 +45,19 @@ exports.occupiedSpan = occupiedSpan;
 const overlaps = (a, b) => a.start < b.end && b.start < a.end;
 /**
  * Whether a slot may be booked at all, whatever else is booked: it must be a real
- * time range, and it must respect the lunch break.
+ * time range within one day. A regular workshop must also keep out of the lunch
+ * break; a private event sets its own hours, so it may run through lunch.
  */
 const checkSlotTimes = (type, slot) => {
     const span = (0, exports.toSpan)(slot);
     if (!span)
         return { ok: false, reason: exports.INVALID_SLOT_REASON };
-    const touchesLunch = overlaps(span, { start: exports.LUNCH_START, end: exports.LUNCH_END });
-    if (!touchesLunch)
+    if ((0, slotCapacity_1.isEventsBooking)(type))
         return { ok: true };
-    // A morning event may run into lunch, but only until 12:30.
-    if ((0, slotCapacity_1.isEventsBooking)(type) && span.start < exports.LUNCH_START && span.end <= exports.EVENT_LUNCH_LIMIT) {
-        return { ok: true };
+    if (overlaps(span, { start: exports.LUNCH_START, end: exports.LUNCH_END })) {
+        return { ok: false, reason: exports.LUNCH_REASON };
     }
-    return { ok: false, reason: exports.LUNCH_REASON };
+    return { ok: true };
 };
 exports.checkSlotTimes = checkSlotTimes;
 /** Does an existing booking take any of the time this request would keep? */

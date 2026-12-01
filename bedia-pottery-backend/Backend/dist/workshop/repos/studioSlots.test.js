@@ -32,7 +32,13 @@ const mockCorporateSlots = {
     '3:30': mockSlot('cccccccccccccccccccc0003', '3:30 PM', '5:30 PM'),
     '6:00': mockSlot('cccccccccccccccccccc0004', '6:00 PM', '8:00 PM'),
 };
+// An event workshop whose hours the studio set itself (as in the dashboard).
+const mockLongEventSlots = {
+    day: mockSlot('dddddddddddddddddddd0001', '10:30 AM', '4:30 PM'),
+    evening: mockSlot('dddddddddddddddddddd0002', '5:00 PM', '11:30 PM'),
+};
 const mockWorkshops = [
+    { _id: '6a8d776872270315b88c5004', defaultSlots: Object.values(mockLongEventSlots), nonAvailabilityDates: [], nonAvailabilityDays: [] },
     { _id: mockIds.kids, defaultSlots: Object.values(mockKidsSlots), nonAvailabilityDates: [], nonAvailabilityDays: [] },
     { _id: mockIds.adults, defaultSlots: Object.values(mockAdultsSlots), nonAvailabilityDates: [], nonAvailabilityDays: [] },
     { _id: mockIds.corporate, defaultSlots: Object.values(mockCorporateSlots), nonAvailabilityDates: [], nonAvailabilityDays: [] },
@@ -159,5 +165,31 @@ describe('lunch break and slots that cannot be real', () => {
     it('the 10:30 AM class and the 10:30 AM-12:30 PM event are fine', async () => {
         expect(await shown(mockKidsSlots['10:30'], 'pottery')).toBe(12);
         expect(await shown(mockCorporateSlots['10:30'], 'events')).toBe(25);
+    });
+});
+describe('events with the hours the studio set (10:30 AM-4:30 PM and 5:00 PM-11:30 PM)', () => {
+    it('both are available on an empty day, even though the first runs through lunch', async () => {
+        expect(await shown(mockLongEventSlots.day, 'events')).toBe(25);
+        expect(await shown(mockLongEventSlots.evening, 'events')).toBe(25);
+        expect(await availability('6a8d776872270315b88c5004', mockLongEventSlots.day, 14, 'events')).toMatchObject({
+            available: true,
+            remainingCapacity: 25,
+        });
+    });
+    it('a class inside the long event blocks it, but not the evening event (30 minutes apart)', async () => {
+        booked('pottery', 3, mockKidsSlots['2:00']);
+        expect(await shown(mockLongEventSlots.day, 'events')).toBe(0);
+        expect(await shown(mockLongEventSlots.evening, 'events')).toBe(25);
+    });
+    it('a booked long event blocks the classes during it, and leaves the evening ones', async () => {
+        booked('events', 14, mockLongEventSlots.day);
+        expect(await shown(mockKidsSlots['10:30'], 'pottery')).toBe(0);
+        expect(await shown(mockKidsSlots['2:00'], 'pottery')).toBe(0);
+        expect(await shown(mockKidsSlots['4:00'], 'pottery')).toBe(0);
+        expect(await shown(mockKidsSlots['6:00'], 'pottery')).toBe(12);
+        expect(await shown(mockLongEventSlots.evening, 'events')).toBe(25);
+    });
+    it('regular workshops still cannot run through lunch', async () => {
+        expect(await shown(mockKidsSlots.lunch, 'pottery')).toBe(0);
     });
 });

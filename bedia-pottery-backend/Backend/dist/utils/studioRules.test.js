@@ -2,7 +2,7 @@
 /**
  * The studio's booking rules, using the studio's own schedule:
  *   regular workshops: 10:30-12:00, 2:00-3:30, 4:00-5:30, 6:00-7:30, 8:00-9:30
- *   private events:    10:30-12:30, 1:00-3:00, 3:30-5:30, 6:00-8:00
+ *   private events:    10:30-12:30, 1:00-3:00, 3:30-5:30, 6:00-8:00 (an event sets its own hours)
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 const rules = require("./studioRules");
@@ -136,7 +136,7 @@ describe('what an event blocks, and what blocks an event', () => {
         expect(result.available).toBe(false);
     });
 });
-describe('lunch break: 12:00 to 1:00 PM', () => {
+describe('lunch break: 12:00 to 1:00 PM protects regular workshops only', () => {
     const regularAt = (start, end) => check('pottery', { startTime: start, endTime: end }, 2, []);
     const eventAt = (start, end) => check('events', { startTime: start, endTime: end }, 12, []);
     it('no regular workshop may run in it', () => {
@@ -149,15 +149,52 @@ describe('lunch break: 12:00 to 1:00 PM', () => {
         expect(regularAt('10:30 AM', '12:00 PM').available).toBe(true);
         expect(regularAt('1:00 PM', '2:30 PM').available).toBe(true);
     });
-    it('a morning event may run until 12:30, and no later', () => {
+    it('a private event sets its own hours: it may run through lunch', () => {
         expect(eventAt('10:30 AM', '12:30 PM').available).toBe(true);
-        expect(eventAt('10:30 AM', '1:00 PM').available).toBe(false);
-        expect(eventAt('11:00 AM', '1:00 PM').available).toBe(false);
-    });
-    it('an event may not start inside lunch', () => {
-        expect(eventAt('12:00 PM', '2:00 PM').available).toBe(false);
-        expect(eventAt('12:30 PM', '2:30 PM').available).toBe(false);
+        expect(eventAt('10:30 AM', '1:00 PM').available).toBe(true);
+        expect(eventAt('10:30 AM', '4:30 PM').available).toBe(true); // a full-day event
+        expect(eventAt('12:00 PM', '2:00 PM').available).toBe(true);
         expect(eventAt('1:00 PM', '3:00 PM').available).toBe(true);
+    });
+});
+describe('events with their own hours (any times the studio sets)', () => {
+    const DAY_EVENT = { startTime: '10:30 AM', endTime: '4:30 PM' };
+    const EVENING_EVENT = { startTime: '5:00 PM', endTime: '11:30 PM' };
+    it('both of those events are available on an empty day', () => {
+        expect(check('events', DAY_EVENT, 14, []).remaining).toBe(25);
+        expect(check('events', EVENING_EVENT, 14, []).remaining).toBe(25);
+    });
+    it('they are exactly 30 minutes apart, so they can both be booked', () => {
+        expect(check('events', EVENING_EVENT, 14, [event(14, DAY_EVENT)]).available).toBe(true);
+        expect(check('events', DAY_EVENT, 14, [event(14, EVENING_EVENT)]).available).toBe(true);
+    });
+    it('an event that starts inside the 30-minute gap after another is refused', () => {
+        const tooSoon = { startTime: '4:45 PM', endTime: '8:00 PM' };
+        expect(check('events', tooSoon, 14, [event(14, DAY_EVENT)]).available).toBe(false);
+    });
+    it('a long event blocks every regular class it overlaps, and the gap after it', () => {
+        const booked = [event(14, DAY_EVENT)]; // 10:30 AM - 4:30 PM, gap until 5:00 PM
+        expect(check('pottery', REGULAR['10:30 AM'], 1, booked).available).toBe(false);
+        expect(check('pottery', REGULAR['2:00 PM'], 1, booked).available).toBe(false);
+        expect(check('pottery', REGULAR['4:00 PM'], 1, booked).available).toBe(false); // starts 4:00, inside the event
+        expect(check('pottery', REGULAR['6:00 PM'], 1, booked).available).toBe(true);
+        expect(check('pottery', REGULAR['8:00 PM'], 1, booked).available).toBe(true);
+    });
+    it('a class booked inside a long event blocks that event, but not the one after it', () => {
+        const booked = [regular(3, REGULAR['2:00 PM'])];
+        expect(check('events', DAY_EVENT, 14, booked).available).toBe(false);
+        expect(check('events', EVENING_EVENT, 14, booked).available).toBe(true);
+    });
+    it('an evening class blocks the evening event, but not the day event', () => {
+        const booked = [regular(3, REGULAR['6:00 PM'])];
+        expect(check('events', EVENING_EVENT, 14, booked).available).toBe(false);
+        expect(check('events', DAY_EVENT, 14, booked).available).toBe(true);
+    });
+    it('still needs a real time range inside one day: an event that ends after midnight is refused', () => {
+        const overnight = { startTime: '10:00 PM', endTime: '1:00 AM' };
+        const result = check('events', overnight, 14, []);
+        expect(result.available).toBe(false);
+        expect(result.reason).toBe(rules.INVALID_SLOT_REASON);
     });
 });
 describe('slots that cannot be real', () => {
