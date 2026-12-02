@@ -24,6 +24,17 @@ const nextConfig = {
   reactStrictMode: true,
   // Do not advertise the framework in the X-Powered-By response header.
   poweredByHeader: false,
+  // The Kid's handbuilding workshop slug changed from "beginners-handbuilding-1"
+  // to "kids-beginners-handbuilding". Keep old links working (permanent / 301).
+  async redirects() {
+    return [
+      {
+        source: '/workshops/:category/beginners-handbuilding-1',
+        destination: '/workshops/:category/kids-beginners-handbuilding',
+        permanent: true,
+      },
+    ]
+  },
   async headers() {
     return [
       {
