@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bedia Pottery admin: enterprise mockup (static, fake names)</title>
+<style>
+:root{--b:#08463d;--bs:#053a33;--bt:#e2eeeb;--bg:#f4f6f5;--ink:#101412;--ink2:#424d49;--mut:#77827e;--line:#e2e8e5;--line2:#d0d8d5;--ok:#1f7a54;--oks:#e4f3ec;--warn:#b26a00;--warns:#fdf1dc;--bad:#b3372f;--bads:#fbe7e5;--info:#2c5fa8;--infos:#e6eef9;--r:12px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}a{color:var(--b)}
+.app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+aside{background:#fff;border-right:1px solid var(--line);position:sticky;top:0;height:100vh;overflow:auto}
+.logo{height:64px;display:flex;align-items:center;padding:0 20px;border-bottom:1px solid var(--line)}.logo img{width:100%;max-width:200px}
+nav{padding:6px 12px 20px}nav h6{margin:16px 10px 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:600}
+nav a{display:flex;align-items:center;gap:10px;height:38px;padding:0 12px;border-radius:9px;color:var(--ink2);text-decoration:none;cursor:pointer;font-size:14px}
+nav a:hover{background:var(--bg)}nav a.on{background:var(--bt);color:var(--b);font-weight:600;box-shadow:inset 3px 0 0 var(--b)}
+nav a.dim{opacity:.5;cursor:default}nav .ct{margin-left:auto;font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;background:var(--bads);color:var(--bad)}
+nav .new{margin-left:auto;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:1px 6px;border-radius:99px;background:var(--b);color:#fff}
+.ico{width:18px;text-align:center;font-style:normal;opacity:.8}
+header.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:12px;height:64px;padding:0 24px;background:rgba(244,246,245,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.search{display:flex;align-items:center;gap:10px;width:380px;max-width:36vw;height:38px;padding:0 12px;background:#fff;border:1px solid var(--line2);border-radius:10px;color:var(--mut);cursor:pointer}
+.search kbd,.kbd{margin-left:auto;font:11px ui-monospace,Menlo,monospace;padding:2px 6px;border:1px solid var(--line2);border-radius:5px;background:var(--bg);color:var(--ink2)}
+.seg{display:flex;background:#fff;border:1px solid var(--line2);border-radius:10px;padding:3px}.seg button{border:0;background:none;padding:5px 12px;border-radius:7px;color:var(--ink2);font-size:13px}.seg button.on{background:var(--b);color:#fff}
+.sp{flex:1}.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2)}.dot{width:8px;height:8px;border-radius:50%;background:#2aa56f;box-shadow:0 0 0 3px rgba(42,165,111,.18)}
+.ib{position:relative;width:38px;height:38px;border:1px solid var(--line2);border-radius:10px;background:#fff;display:grid;place-items:center}.ib b{position:absolute;top:-5px;right:-5px;background:var(--bad);color:#fff;font-size:10px;border-radius:99px;padding:0 5px;line-height:16px}
+.av{width:34px;height:34px;border-radius:50%;background:var(--b);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:600}
+main{padding:22px 24px 60px;max-width:1400px}
+.ctl{display:flex;gap:18px;align-items:center;margin:0 0 16px;padding:8px 12px;background:#fff;border:1px dashed var(--line2);border-radius:10px;font-size:12.5px;color:var(--ink2)}.ctl label{display:flex;gap:6px;align-items:center;cursor:pointer}
+h1{font-size:24px;margin:0;font-weight:650;letter-spacing:-.01em}.sub{color:var(--mut);margin:2px 0 0}
+.ph{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}.acts{display:flex;gap:8px}
+.btn{height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line2);background:#fff;font-weight:500;font-size:13px}.btn:hover{border-color:var(--b);color:var(--b)}.btn.p{background:var(--b);border-color:var(--b);color:#fff}.btn.p:hover{background:var(--bs);color:#fff}.btn.sm{height:28px;padding:0 10px;font-size:12px}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r);box-shadow:0 1px 2px rgba(10,24,20,.04),0 4px 14px rgba(10,24,20,.04);padding:18px;position:relative}
+.card h3{margin:0;font-size:15px;font-weight:600}.card .hd{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:12px}.mut{color:var(--mut);font-size:12.5px}
+.g{display:grid;gap:14px}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g21{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.mb{margin-bottom:14px}
+.att{position:relative;display:flex;gap:12px;align-items:center;padding:14px 16px;border-radius:var(--r);background:#fff;border:1px solid var(--line);border-left:4px solid var(--warn);cursor:pointer}
+.att.bad{border-left-color:var(--bad)}.att.ok{border-left-color:var(--b)}.att b{font-size:22px;line-height:1;font-weight:650}.att div{flex:1;min-width:0}.att small{display:block;color:var(--mut);font-size:12px;margin-top:2px}.att .go{font-size:12px;font-weight:600;color:var(--b)}
+.kpi .v{font-size:27px;font-weight:650;line-height:1.2;font-variant-numeric:tabular-nums}.kpi .l{color:var(--mut);font-size:12.5px}.delta{font-size:12px;font-weight:600;padding:1px 7px;border-radius:99px}.up{background:var(--oks);color:var(--ok)}.dn{background:var(--bads);color:var(--bad)}.fl{background:#eceff0;color:var(--ink2)}
+.kpi svg{position:absolute;right:14px;bottom:14px}
+.bdg{display:inline-flex;align-items:center;gap:5px;padding:1px 9px 1px 7px;border-radius:99px;font-size:12px;font-weight:550;line-height:20px;white-space:nowrap}.bdg:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.ok{background:var(--oks);color:var(--ok)}.wn{background:var(--warns);color:var(--warn)}.bd{background:var(--bads);color:var(--bad)}.inf{background:var(--infos);color:var(--info)}.br{background:var(--bt);color:var(--b)}.nu{background:#eceff0;color:var(--ink2)}
+.src{display:none;position:absolute;top:8px;right:8px;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:1px 6px;border-radius:5px;z-index:2}
+body.showsrc .src{display:block}.s-api{background:#d9efe4;color:#14603f}.s-der{background:#dfe9f7;color:#244f8c}.s-new{background:#fde8c8;color:#8a5200;border:1px dashed #d79a3a}
+.sv{display:none;position:absolute;left:12px;bottom:-9px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--b);color:#fff;z-index:2}body.showsv .sv{display:block}
+.row{display:flex;align-items:center;gap:12px}
+.sess{display:grid;grid-template-columns:70px minmax(0,1fr) 190px auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.sess:first-of-type{border-top:0}
+.sess .t{font-weight:650;font-variant-numeric:tabular-nums}.sess .t small{display:block;color:var(--mut);font-weight:400;font-size:12px}
+.bar{height:8px;background:#e9eeec;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--b);border-radius:99px}.bar i.hi{background:#c9892b}.bar i.full{background:var(--bad)}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px}.chip{font-size:11.5px;padding:1px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--ink2)}
+.blk{background:repeating-linear-gradient(135deg,#f1f3f2,#f1f3f2 8px,#e7ebe9 8px,#e7ebe9 16px);color:var(--mut)}
+.mini{display:grid;grid-template-columns:42px 1fr 28px;gap:10px;align-items:center;padding:6px 0;font-size:13px}.mini .bar{height:10px}
+.feed div{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:13px}.feed div:first-child{border-top:0}.feed time{margin-left:auto;color:var(--mut);font-size:12px;white-space:nowrap}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.tab{border:1px solid var(--line2);background:#fff;border-radius:99px;padding:5px 13px;font-size:13px;color:var(--ink2)}.tab b{margin-left:6px;font-weight:600;color:var(--mut)}.tab.on{background:var(--b);border-color:var(--b);color:#fff}.tab.on b{color:#cfe6e1}
+.flt{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.inp{height:36px;border:1px solid var(--line2);border-radius:9px;background:#fff;padding:0 12px;display:flex;align-items:center;color:var(--mut);font-size:13px;gap:8px}
+table{width:100%;border-collapse:collapse}th{background:#f7f9f8;color:var(--mut);font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;text-align:left;padding:11px 14px;font-weight:600}td{padding:12px 14px;border-top:1px solid var(--line);vertical-align:top}td:nth-child(7){white-space:nowrap}tr.r:hover td{background:#f9fbfa}tr.r.sel td{background:var(--bt)}
+.mono{font:13px ui-monospace,Menlo,monospace;font-weight:600}.s2{color:var(--mut);font-size:12.5px}.qa{display:flex;gap:4px;opacity:0;transition:.15s}tr.r:hover .qa,tr.r.sel .qa{opacity:1}.qa button{width:28px;height:28px;border:1px solid var(--line2);background:#fff;border-radius:7px;font-size:13px}.qa button:hover{border-color:var(--b);color:var(--b)}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}.wrap.nod{grid-template-columns:minmax(0,1fr)}
+.drawer{position:sticky;top:78px}.drawer h4{margin:14px 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}.kv{display:flex;justify-content:space-between;padding:4px 0;font-size:13px}.kv span:first-child{color:var(--mut)}
+.tl{border-left:2px solid var(--line2);margin-left:6px;padding-left:14px}.tl div{position:relative;padding:3px 0;font-size:13px}.tl div:before{content:"";position:absolute;left:-20px;top:9px;width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid var(--line2)}.tl div.d:before{background:var(--b);border-color:var(--b)}.tl div.c:before{border-color:var(--b)}
+.bulk{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--ink);color:#fff;border-radius:10px;margin-bottom:10px;font-size:13px}.bulk .btn{background:transparent;border-color:#4a5753;color:#fff}.bulk .btn:hover{border-color:#fff;color:#fff}
+.wk{display:grid;grid-template-columns:72px repeat(7,minmax(0,1fr));gap:6px}.wk .h{font-weight:600;font-size:12.5px;text-align:center;padding:6px 0}.wk .h small{display:block;color:var(--mut);font-weight:400}.wk .tm{font-size:12px;color:var(--mut);padding-top:10px;text-align:right;padding-right:8px;font-variant-numeric:tabular-nums}
+.cell{min-height:64px;border:1px solid var(--line);border-radius:9px;padding:6px 8px;font-size:12px;cursor:pointer;background:#fff;position:relative}.cell:hover{border-color:var(--b)}.cell .n{font-weight:650;font-size:13px}.cell .bar{height:5px;margin-top:6px}.cell.empty{color:var(--line2);display:grid;place-items:center;font-size:20px}.cell.empty:hover{color:var(--b);background:var(--bt)}
+.cell.blk{border-color:#dfe5e2;cursor:default}.cell.t0{background:#f3f8f6}.cell.t1{background:#e3f1ec}.cell.t2{background:#c9e4db}.cell.t3{background:#a7d3c6}
+.pop{position:absolute;z-index:30;top:46px;left:6px;width:230px;background:#fff;border:1px solid var(--line2);border-radius:12px;box-shadow:0 10px 30px rgba(10,24,20,.18);padding:12px;font-size:13px;display:none}.pop.show{display:block}
+.kb{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;align-items:start}.col{background:#eef2f0;border-radius:var(--r);padding:10px}.col h5{margin:0 0 10px;display:flex;justify-content:space-between;font-size:12.5px;font-weight:650}.col h5 span{color:var(--mut);font-weight:500}
+.kc{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;font-size:12.5px;cursor:grab}.kc:hover{border-color:var(--b)}.kc.late{border-left:3px solid var(--warn)}.kc .mono{font-size:12px}
+.hm{display:grid;grid-template-columns:70px repeat(7,minmax(0,1fr));gap:4px}.hm div{border-radius:6px;padding:8px 0;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}.hm .hh{background:none;color:var(--mut);padding:4px 0}
+.ins{display:flex;gap:10px;padding:12px 14px;background:var(--bt);border-radius:10px;color:#07352e;font-size:13.5px;margin-top:10px}.ins b{font-weight:650}
+.ov{position:fixed;inset:0;background:rgba(10,20,17,.45);display:none;justify-content:center;align-items:flex-start;padding-top:12vh;z-index:100}.ov.show{display:flex}
+.pal{width:600px;max-width:92vw;background:#fff;border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.3);overflow:hidden}.pal input{width:100%;height:54px;border:0;border-bottom:1px solid var(--line);padding:0 18px;font:inherit;font-size:16px;outline:0}
+.pal h6{margin:10px 18px 4px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}.pal .it{display:flex;gap:12px;align-items:center;padding:9px 18px;cursor:pointer;font-size:14px}.pal .it:hover,.pal .it.f{background:var(--bt)}.pal .it small{margin-left:auto;color:var(--mut)}.pal footer{display:flex;gap:16px;padding:10px 18px;border-top:1px solid var(--line);font-size:12px;color:var(--mut)}
+.scr{display:none}.scr.on{display:block}.legend{display:flex;gap:14px;font-size:12px;color:var(--ink2);flex-wrap:wrap}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+@media(max-width:1180px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g21,.g3,.wrap{grid-template-columns:1fr}.kb{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body class="showsrc showsv">
+<div class="app">
+<aside>
+  <div class="logo"><img src="/public/brand/logo.svg" alt="Bedia Pottery"></div>
+  <nav id="nav">
+    <h6>Overview</h6><a data-s="home" class="on"><i class="ico">◧</i>Command center<span class="new">New</span></a>
+    <h6>Operations</h6>
+    <a data-s="bookings"><i class="ico">▦</i>Bookings<span class="ct">36</span></a>
+    <a data-s="schedule"><i class="ico">▤</i>Schedule<span class="new">New</span></a>
+    <a data-s="pipeline"><i class="ico">◫</i>Pottery pipeline<span class="new">New</span></a>
+    <h6>Insights</h6><a data-s="insights"><i class="ico">◔</i>Insights<span class="new">New</span></a>
+    <h6>Catalog</h6><a class="dim"><i class="ico">▣</i>Workshops</a><a class="dim"><i class="ico">▥</i>Categories</a>
+    <h6>Content</h6><a class="dim"><i class="ico">?</i>FAQs</a><a class="dim"><i class="ico">☰</i>Terms</a><a class="dim"><i class="ico">★</i>Reviews</a><a class="dim"><i class="ico">◷</i>Opening hours</a>
+  </nav>
+</aside>
+<div>
+<header class="top">
+  <div class="search" id="openpal"><span>⌕</span>Search bookings, customers, phone…<span class="kbd">⌘K</span></div>
+  <div class="sp"></div>
+  <div class="seg" id="range"><button>Today</button><button>7 days</button><button class="on">30 days</button><button>Custom</button></div>
+  <span class="pill"><i class="dot"></i>Live · updated 12 s ago</span>
+  <div class="ib" title="Alerts">🔔<b>4</b></div><div class="av">PA</div>
+</header>
+<main>
+<div class="ctl"><strong>Mockup controls</strong>
+  <label><input type="checkbox" id="tsrc" checked> Show where each number comes from</label>
+  <label><input type="checkbox" id="tsv" checked> Show clicks saved</label>
+  <span class="legend"><span><i style="background:#d9efe4"></i>API: existing endpoint</span><span><i style="background:#dfe9f7"></i>API+: existing endpoints, computed in the browser</span><span><i style="background:#fde8c8"></i>NEW: needs a backend addition (optional, later)</span></span>
+</div>
+
+<section class="scr on" id="home">
+  <div class="ph"><div><h1>Good evening, Preview</h1><p class="sub">Tuesday 1 December · everything that needs you, in one place.</p></div>
+    <div class="acts"><button class="btn" data-s="schedule">Block a slot</button><button class="btn" onclick="window.print()">Print today's run sheet</button></div></div>
+
+  <div class="g g4 mb">
+    <div class="att bad" data-s="bookings"><b>36</b><div>Unpaid bookings<small>Pending payment · 2 holds expired</small></div><span class="go">Review →</span><span class="src s-der">API+</span><span class="sv">1 click, was 4</span></div>
+    <div class="att ok" data-s="pipeline"><b>2</b><div>Pieces ready to collect<small>Customers already emailed</small></div><span class="go">Open →</span><span class="src s-der">API+</span><span class="sv">1 click, was 5</span></div>
+    <div class="att" data-s="pipeline"><b>1</b><div>Delayed in firing<small>Over its usual 7 days</small></div><span class="go">Open →</span><span class="src s-der">API+</span></div>
+    <div class="att"><b>2</b><div>Gift vouchers unredeemed<small>Nearest expiry in 21 days</small></div><span class="go">Review →</span><span class="src s-der">API+</span></div>
+  </div>
+
+  <div class="g g4 mb">
+    <div class="card kpi"><span class="src s-der">API+</span><div class="l">Revenue · last 30 days</div><div class="v">AED 63,402</div><span class="delta dn">▼ 33% vs previous 30 days</span><svg width="92" height="34" viewBox="0 0 92 34"><polyline fill="none" stroke="#08463d" stroke-width="2" points="0,6 15,8 30,5 45,12 60,16 75,22 92,26"/></svg></div>
+    <div class="card kpi"><span class="src s-der">API+</span><div class="l">Paid bookings</div><div class="v">86</div><span class="delta dn">▼ 47% vs previous 30 days</span><svg width="92" height="34" viewBox="0 0 92 34"><polyline fill="none" stroke="#08463d" stroke-width="2" points="0,4 15,6 30,10 45,16 60,19 75,24 92,28"/></svg></div>
+    <div class="card kpi"><span class="src s-der">API+</span><div class="l">Average order value</div><div class="v">AED 737</div><span class="delta up">▲ 25% vs previous 30 days</span><svg width="92" height="34" viewBox="0 0 92 34"><polyline fill="none" stroke="#08463d" stroke-width="2" points="0,26 15,24 30,22 45,16 60,14 75,9 92,6"/></svg></div>
+    <div class="card kpi"><span class="src s-der">API+</span><div class="l">Payment completion</div><div class="v">88%</div><span class="delta fl">267 paid of 303 bookings</span><svg width="92" height="34" viewBox="0 0 92 34"><polyline fill="none" stroke="#08463d" stroke-width="2" points="0,14 15,12 30,15 45,12 60,13 75,11 92,12"/></svg></div>
+  </div>
+
+  <div class="g g21 mb">
+    <div class="card"><span class="src s-der">API+</span><span class="sv">no page-hopping</span>
+      <div class="hd"><h3>Today · Tue 1 Dec</h3><span class="mut">4 sessions · 31 guests · 3 bookings need a phone call</span></div>
+      <div class="sess"><div class="t">10:30<small>90 min</small></div><div><b>Terracotta wheel</b><div class="chips"><span class="chip">A. Demo ×2</span><span class="chip">B. Sample ×4</span></div></div><div><div class="bar"><i style="width:50%"></i></div><span class="mut">6 of 12 seats</span></div><div class="row"><span class="bdg ok">Paid</span><button class="btn sm">Open</button></div></div>
+      <div class="sess"><div class="t">14:00<small>90 min</small></div><div><b>Air-dry clay</b><div class="chips"><span class="chip">C. Test ×3</span><span class="chip">D. Mock ×2</span><span class="chip">E. Fake ×4</span></div></div><div><div class="bar"><i class="hi" style="width:75%"></i></div><span class="mut">9 of 12 seats · filling</span></div><div class="row"><span class="bdg wn">1 unpaid</span><button class="btn sm">Open</button></div></div>
+      <div class="sess"><div class="t">16:00<small>90 min</small></div><div><b>Kids clay play</b><div class="chips"><span class="chip">F. Kid ×4</span></div></div><div><div class="bar"><i style="width:33%"></i></div><span class="mut">4 of 12 seats</span></div><div class="row"><span class="bdg ok">Paid</span><button class="btn sm">Open</button></div></div>
+      <div class="sess"><div class="t">18:00<small>90 min</small></div><div><b>Couples pottery date</b><div class="chips"><span class="chip">G. Pair ×2</span></div></div><div><div class="bar"><i style="width:17%"></i></div><span class="mut">2 of 12 seats · room to sell</span></div><div class="row"><span class="bdg ok">Paid</span><button class="btn sm">Open</button></div></div>
+      <div class="sess blk" style="border-radius:8px;padding-left:10px"><div class="t">20:00<small>blocked</small></div><div><b>Private event</b></div><div class="mut">Blocked in Block slots</div><div><button class="btn sm">Unblock</button></div></div>
+    </div>
+    <div class="card"><span class="src s-der">API+</span>
+      <div class="hd"><h3>Next 7 days</h3><span class="mut">15 sessions</span></div>
+      <div id="next7"></div>
+      <div class="ins"><span>◔</span><div><b>Monday is empty.</b> Weekends carry 45% of sessions, Mondays 5%. A Monday offer fills it.</div></div>
+    </div>
+  </div>
+
+  <div class="g g21 mb">
+    <div class="card"><span class="src s-der">API+</span><div class="hd"><h3>Weekly paid revenue</h3><span class="mut">AED thousands · last 13 weeks</span></div><div id="wk"></div></div>
+    <div class="card"><span class="src s-der">API+</span><div class="hd"><h3>What guests book</h3><span class="mut">guests per package, all time</span></div><div id="mix"></div></div>
+  </div>
+
+  <div class="g g3">
+    <div class="card"><span class="src s-api">API</span><div class="hd"><h3>Pottery pipeline</h3><a href="#" data-s="pipeline" class="mut">Open board</a></div><div id="funnel"></div></div>
+    <div class="card"><span class="src s-api">API</span><div class="hd"><h3>Reviews</h3><span class="mut">Google · 41 reviews</span></div><div class="row" style="gap:16px;margin-bottom:10px"><div style="font-size:34px;font-weight:650">4.9</div><div><div style="color:#c9892b;letter-spacing:2px">★★★★★</div><div class="mut">Latest sync 2 days ago</div></div></div>
+      <div class="feed"><div><span>★★★★★</span><span>"Patient instructors, loved my bowl."</span></div><div><span>★★★★★</span><span>"Perfect birthday for the kids."</span></div><div><span>★★★★☆</span><span>"Great, but the room was warm."</span></div></div></div>
+    <div class="card"><span class="src s-der">API+</span><div class="hd"><h3>Latest activity</h3><span class="mut">auto-refreshing</span></div>
+      <div class="feed"><div><span class="bdg ok">Paid</span><span>BP-2417 · 3 guests · AED 567</span><time>4 min</time></div><div><span class="bdg wn">New</span><span>BP-2416 · gift voucher</span><time>38 min</time></div><div><span class="bdg ok">Paid</span><span>BP-2415 · 2 guests · AED 378</span><time>1 h</time></div><div><span class="bdg bd">Failed</span><span>BP-2414 · card declined</span><time>2 h</time></div></div></div>
+  </div>
+</section>
+
+<section class="scr" id="bookings">
+  <div class="ph"><div><h1>Bookings</h1><p class="sub">303 bookings · your saved views are one click each.</p></div><div class="acts"><button class="btn">Export CSV</button><button class="btn p">Save this view</button></div></div>
+  <div class="tabs"><span class="src s-der" style="position:static;display:inline-block;margin-right:6px">API+</span>
+    <button class="tab on">All<b>303</b></button><button class="tab">Today<b>4</b></button><button class="tab">Upcoming 7 days<b>15</b></button><button class="tab">Needs payment<b>36</b></button><button class="tab">Ready to collect<b>2</b></button><button class="tab">Gifts<b>27</b></button><button class="tab">+ Add view</button></div>
+  <div class="flt"><div class="inp" style="width:300px">⌕ Booking number, name or phone</div><div class="inp">Status ▾</div><div class="inp">Payment ▾</div><div class="inp">Tracking ▾</div><div class="inp">1 Nov – 30 Nov ▾</div><div class="inp" style="margin-left:auto;color:var(--b)">Filters live in the web address, so a view can be shared.</div></div>
+  <div class="bulk"><b>2 selected</b><span style="color:#9fb0aa">Unpaid, older than 7 days</span><span class="sp"></span><button class="btn sm">Remove (asks first)</button><button class="btn sm">Export</button></div>
+  <div class="wrap" id="bwrap">
+    <div class="card" style="padding:0;overflow:hidden"><span class="src s-api">API</span>
+      <table><thead><tr><th style="width:34px"></th><th>Booking</th><th>Customer</th><th>Package</th><th>Session</th><th>Status</th><th style="text-align:right">Total</th><th style="width:130px"></th></tr></thead><tbody id="btb"></tbody></table>
+      <div class="row" style="padding:12px 16px;border-top:1px solid var(--line)"><span class="mut">Showing 1–10 of 303</span><span class="sp"></span><span class="mut">‹ 1 2 3 … 31 ›</span></div></div>
+    <div class="card drawer" id="drawer"><span class="src s-api">API</span><span class="sv">no page change</span>
+      <div class="row"><div><div class="mono" style="font-size:16px">BP-2411</div><div class="s2">Created 28 Nov, 7:46 pm</div></div><span class="sp"></span><button class="btn sm" id="closeD">✕</button></div>
+      <div class="row" style="margin:10px 0"><span class="bdg ok">Confirmed</span><span class="bdg ok">Paid</span><span class="bdg br">Gift</span></div>
+      <h4>Customer</h4><div style="font-weight:600">Sample Customer</div><div class="s2">sample@example.com · +971 50 000 0000</div><div class="row" style="margin-top:8px"><button class="btn sm">Call</button><button class="btn sm">WhatsApp</button><button class="btn sm">Email</button></div>
+      <h4>Session</h4><div class="kv"><span>Package</span><span>Ceramic Hand-Building</span></div><div class="kv"><span>When</span><span>Sat 5 Dec · 14:00</span></div><div class="kv"><span>Guests</span><span>2 adults, 1 child</span></div><div class="kv"><span>Total</span><span><b>AED 567</b></span></div>
+      <h4>Pottery journey</h4><div class="tl"><div class="d">Created · 28 Nov</div><div class="d">Painting · 2 Dec</div><div class="c">Drying · next</div><div>Firing</div><div>Ready</div></div>
+      <div class="row" style="margin-top:12px"><button class="btn p" style="flex:1">Move to drying</button><button class="btn">Add item codes</button></div><div class="mut" style="margin-top:8px">The buttons call the same tracking actions as today's detail page.</div>
+    </div>
+  </div>
+</section>
+
+<section class="scr" id="schedule">
+  <div class="ph"><div><h1>Schedule</h1><p class="sub">Sessions, seats and blocked times in one week view. Click an empty slot to block it.</p></div><div class="acts"><div class="seg"><button>‹</button><button class="on">1–7 Dec</button><button>›</button></div><button class="btn">Today</button></div></div>
+  <div class="card"><span class="src s-der">API+</span><span class="sv">block a slot: 2 clicks, was ~6</span>
+    <div class="wk" id="wk2"></div>
+    <div class="row mut" style="margin-top:14px;gap:18px"><span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:#c9e4db;margin-right:5px"></i>seats sold</span><span><i class="blk" style="display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px"></i>blocked</span><span>＋ click an empty slot to block it</span></div>
+  </div>
+</section>
+
+<section class="scr" id="pipeline">
+  <div class="ph"><div><h1>Pottery pipeline</h1><p class="sub">Every piece from created to collected. Drag a card to move it on.</p></div><div class="acts"><button class="btn">Delayed only</button></div></div>
+  <div class="card" style="background:transparent;border:0;box-shadow:none;padding:0"><span class="src s-api">API</span><span class="sv">1 drag, was open → choose status → save</span>
+    <div class="kb" id="kb"></div></div>
+</section>
+
+<section class="scr" id="insights">
+  <div class="ph"><div><h1>Insights</h1><p class="sub">Which days, slots and packages earn the most. Built from your own bookings.</p></div><div class="acts"><button class="btn">Export CSV</button></div></div>
+  <div class="g g21 mb">
+    <div class="card"><span class="src s-der">API+</span><div class="hd"><h3>Busiest days and slots</h3><span class="mut">paid sessions, all time</span></div><div class="hm" id="hm"></div>
+      <div class="ins"><span>◔</span><div><b>Saturday and Sunday carry 45% of sessions.</b> 14:00 is your strongest slot and 20:00 your weakest; Monday has only 13 sessions in total.</div></div></div>
+    <div class="card"><span class="src s-der">API+</span><div class="hd"><h3>Revenue by month</h3><span class="mut">AED thousands, paid</span></div><div id="mon"></div>
+      <div class="ins"><span>◔</span><div><b>Bookings fell from 162 to 86</b> between October and November, while order value rose 25%.</div></div></div>
+  </div>
+  <div class="g g3">
+    <div class="card"><span class="src s-der">API+</span><div class="hd"><h3>Group size</h3></div><div id="grp"></div><div class="ins"><span>◔</span><div><b>17 bookings were groups of 12+.</b> They are your biggest tickets.</div></div></div>
+    <div class="card"><span class="src s-der">API+</span><div class="hd"><h3>Booking lead time</h3></div><div style="font-size:30px;font-weight:650">1 day</div><div class="mut">median days between booking and session</div><div class="ins"><span>◔</span><div><b>Guests book at the last minute.</b> Only 15 sessions are booked for the coming week.</div></div></div>
+    <div class="card"><span class="src s-der">API+</span><div class="hd"><h3>Repeat customers</h3></div><div style="font-size:30px;font-weight:650">4%</div><div class="mut">11 of 253 paying customers came back</div><div class="ins"><span>◔</span><div><b>Retention is the open door.</b> A "welcome back" voucher would target the other 96%.</div></div></div>
+  </div>
+  <div class="card" style="margin-top:14px"><span class="src s-new">NEW</span><div class="hd"><h3>Not possible without a backend addition (optional, later)</h3></div><div class="mut">Who changed what (audit trail) · revenue split by payment method · cohort retention over time · automatic reminders to customers. None are needed for the screens above.</div></div>
+</section>
+<p class="mut" style="margin-top:28px">Static mockup. Monthly totals, booking counts, weekday and slot mix, group sizes, lead time and repeat rate come from aggregates of the database dump; weekly splits, session lists and every name or contact are placeholders.</p>
+</main></div></div>
+
+<div class="ov" id="ov"><div class="pal"><input id="q" placeholder="Search bookings, customers, phone… or type a command" autocomplete="off">
+  <div id="res"></div><footer><span>↑↓ move</span><span>↵ open</span><span>esc close</span><span class="sp"></span><span>Opens the booking itself, no list needed</span></footer></div></div>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+function show(id){$$('.scr').forEach(e=>e.classList.toggle('on',e.id===id));$$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.s===id));scrollTo(0,0)}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-s]');if(t){e.preventDefault();show(t.dataset.s)}});
+$('#tsrc').onchange=e=>document.body.classList.toggle('showsrc',e.target.checked);$('#tsv').onchange=e=>document.body.classList.toggle('showsv',e.target.checked);
+$$('#range button').forEach(b=>b.onclick=()=>{$$('#range button').forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+$$('.tab').forEach(b=>b.onclick=()=>{b.parentElement.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));b.classList.add('on')});
+const bars=(rows,max,fmt=v=>v)=>rows.map(([l,v,c])=>`<div class="mini"><span>${l}</span><div class="bar"><i ${c?`class="${c}"`:''} style="width:${Math.round(v/max*100)}%"></i></div><b style="text-align:right">${fmt(v)}</b></div>`).join('');
+$('#next7').innerHTML=bars([['Tue',3],['Wed',2],['Thu',1],['Fri',4],['Sat',3],['Sun',2],['Mon',0,'hi']],4);
+$('#mix').innerHTML=bars([['Air-dry clay',606],['Ceramic clay',105],['Terracotta',42],['Weirdo pkg',39],['Signature',16]],606).replace(/class="mini"/g,'class="mini" style="grid-template-columns:96px 1fr 36px"');
+$('#funnel').innerHTML=bars([['Created',6],['Painting',4],['Drying',3],['Firing',2,'hi'],['Ready',2],['Collected',9]],9).replace(/class="mini"/g,'class="mini" style="grid-template-columns:78px 1fr 24px"');
+(function(){const w=[1.2,2.5,6.8,21.5,26.2,24.1,23.4,20.2,17.4,15.8,10.0,7.2,0],W=620,H=190,mx=28,bw=W/w.length;let s=`<svg viewBox="0 0 ${W} ${H+24}" width="100%">`;[0,10,20].forEach(t=>{const y=H-t/mx*H;s+=`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="#e2e8e5"/><text x="0" y="${y-3}" font-size="10" fill="#77827e">${t}</text>`});
+w.forEach((v,i)=>{const h=v/mx*H;s+=`<rect x="${i*bw+7}" y="${H-h}" width="${bw-14}" rx="4" height="${h}" fill="${i==w.length-2?'#7fb0a5':'#08463d'}"/>`;if(i%2==0)s+=`<text x="${i*bw+bw/2}" y="${H+16}" font-size="10" text-anchor="middle" fill="#77827e">${['14 Sep','28 Sep','12 Oct','26 Oct','9 Nov','23 Nov','7 Dec'][i/2]||''}</text>`});$('#wk').innerHTML=s+'</svg>'})();
+(function(){const m=[['Aug',1.2],['Sep',8.9],['Oct',95.3],['Nov',63.4],['Dec so far',7.2]],mx=100;$('#mon').innerHTML=bars(m,mx,v=>v.toFixed(1)).replace(/class="mini"/g,'class="mini" style="grid-template-columns:78px 1fr 40px"')})();
+$('#grp').innerHTML=bars([['1 guest',76],['2 guests',137],['3–5',37],['12+',17,'hi']],137).replace(/class="mini"/g,'class="mini" style="grid-template-columns:70px 1fr 30px"');
+const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],dc=[13,25,29,19,39,60,61],slots=[['10:30',50],['14:00',58],['16:00',45],['18:00',50],['20:00',26]],tot=slots.reduce((a,s)=>a+s[1],0);
+(function(){let h='<div class="hh"></div>'+days.map(d=>`<div class="hh">${d}</div>`).join('');slots.forEach(([t,n])=>{h+=`<div class="hh" style="text-align:right;padding-right:8px">${t}</div>`;dc.forEach(c=>{const v=Math.round(c*n/tot);const sh=v>=14?'#08463d':v>=9?'#4f8f82':v>=5?'#a7d3c6':v>=2?'#dcede8':'#f3f6f5';h+=`<div style="background:${sh};color:${v>=9?'#fff':'#101412'}">${v}</div>`})});$('#hm').innerHTML=h})();
+const rows=[['BP-2417','Demo Customer','Terracotta Wheel','Tue 1 Dec · 14:00','Paid','ok','AED 567',0],['BP-2416','Sample Person','Gift voucher','Voucher','Pending','wn','AED 378',1],['BP-2415','Mock Guest','Air-Dry Clay Kids','Wed 2 Dec · 10:30','Paid','ok','AED 850',0],['BP-2411','Sample Customer','Ceramic Hand-Building','Sat 5 Dec · 14:00','Paid','ok','AED 567',0],['BP-2410','Test Visitor','Couples Pottery Date','Fri 4 Dec · 18:00','Paid','ok','AED 330',0],['BP-2402','Fake Buyer','Birthday Party','Sun 6 Dec · 16:00','Unpaid','bd','AED 708',1]];
+$('#btb').innerHTML=rows.map((r,i)=>`<tr class="r ${i==3?'sel':''}" data-i="${i}" style="cursor:pointer"><td><input type="checkbox" ${r[7]?'checked':''}></td><td><div class="mono">${r[0]}</div><div class="s2">${i==1?'Gift':'Pottery'}</div></td><td><b>${r[1]}</b><div class="s2">+971 50 000 000${i}</div></td><td>${r[2]}</td><td>${r[3]}</td><td><span class="bdg ${r[5]}">${r[4]}</span></td><td style="text-align:right"><b>${r[6]}</b></td><td><div class="qa"><button title="Call">☎</button><button title="WhatsApp">✆</button><button title="Open">↗</button></div></td></tr>`).join('');
+$$('#btb tr').forEach(tr=>tr.onclick=()=>{$$('#btb tr').forEach(x=>x.classList.remove('sel'));tr.classList.add('sel');$('#drawer').style.display='block';$('#bwrap').classList.remove('nod')});$('#closeD').onclick=()=>{$('#drawer').style.display='none';$('#bwrap').classList.add('nod')};
+(function(){const ds=['Tue 1','Wed 2','Thu 3','Fri 4','Sat 5','Sun 6','Mon 7'];const sl=['10:30','14:00','16:00','18:00','20:00'];const sold=[[6,9,4,2,0],[3,0,5,0,0],[0,4,0,2,0],[5,6,6,8,4],[9,11,7,10,3],[8,10,9,6,2],[0,0,0,0,0]];const blocked={'0-4':'Private event','2-1':'Kiln servicing'};
+let h='<div></div>'+ds.map(d=>`<div class="h">${d.split(' ')[0]}<small>${d.split(' ')[1]} Dec</small></div>`).join('');
+sl.forEach((t,si)=>{h+=`<div class="tm">${t}</div>`;ds.forEach((d,di)=>{const k=di+'-'+si,v=sold[di][si];if(blocked[k])h+=`<div class="cell blk"><div class="n">Blocked</div>${blocked[k]}</div>`;else if(v===0)h+=`<div class="cell empty" data-k="${k}">＋<div class="pop" id="p${k}"><b>Block ${d} · ${t}</b><div class="mut" style="margin:4px 0 8px">Reason (optional)</div><div class="inp" style="margin-bottom:8px">Private event</div><div class="row"><button class="btn p sm">Block slot</button><button class="btn sm">Whole day</button></div></div></div>`;else{const t2=v>=10?'t3':v>=7?'t2':v>=4?'t1':'t0';h+=`<div class="cell ${t2}"><div class="n">${v}/12</div><div class="bar"><i class="${v>=11?'full':v>=9?'hi':''}" style="width:${v/12*100}%"></i></div></div>`}})});
+$('#wk2').innerHTML=h;$$('.cell.empty').forEach(c=>c.onclick=e=>{e.stopPropagation();$$('.pop').forEach(p=>p.classList.remove('show'));c.querySelector('.pop').classList.add('show')})})();
+$('#kb').innerHTML=[['Created',[['BP-2301','A. Demo','A1, B2',1],['BP-2305','C. Test','C3',0]]],['Painting',[['BP-2290','D. Mock','D4, D5',3]]],['Drying',[['BP-2284','E. Fake','E6',2]]],['Firing',[['BP-2271','F. Kid','F7, F8',9,1]]],['Ready',[['BP-2266','G. Pair','G9',0],['BP-2260','H. Guest','H1, H2',1]]],['Collected',[['BP-2249','I. Visit','I3',0]]]].map(([n,c])=>`<div class="col"><h5>${n}<span>${c.length}</span></h5>${c.map(k=>`<div class="kc ${k[4]?'late':''}"><div class="mono">${k[0]}</div>${k[1]} · ${k[2]}<div class="s2">${k[4]?'<span class="bdg wn">Delayed</span> ':''}${k[3]} days here</div></div>`).join('')}</div>`).join('');
+const items=[['Go to','Bookings','↵'],['Go to','Schedule','↵'],['Action','Block a slot','B'],['Action','Pending payments (36)','P'],['Booking','BP-2417 · Demo Customer','Today 14:00'],['Booking','BP-2411 · Sample Customer','Sat 5 Dec'],['Customer','Sample Customer · +971 50 000 0000','2 bookings']];
+function render(q=''){const f=items.filter(i=>(i[1]+i[0]).toLowerCase().includes(q.toLowerCase()));$('#res').innerHTML=f.length?f.map((i,x)=>`<div class="it ${x==0?'f':''}"><span class="bdg nu">${i[0]}</span>${i[1]}<small>${i[2]}</small></div>`).join(''):'<div class="it mut">No match. Try a booking number or phone.</div>'}
+function pal(o){$('#ov').classList.toggle('show',o);if(o){render();$('#q').value='';$('#q').focus()}}
+$('#openpal').onclick=()=>pal(true);$('#ov').onclick=e=>{if(e.target.id==='ov')pal(false)};$('#q').oninput=e=>render(e.target.value);
+addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();pal(true)}if(e.key==='Escape')pal(false)});
+document.addEventListener('click',e=>{if(!e.target.closest('.pop')&&!e.target.closest('.cell.empty'))$$('.pop').forEach(p=>p.classList.remove('show'))});
+if(location.hash.length>1){const id=location.hash.slice(1);if(document.getElementById(id))show(id)}
+</script>
+</body>
+</html>

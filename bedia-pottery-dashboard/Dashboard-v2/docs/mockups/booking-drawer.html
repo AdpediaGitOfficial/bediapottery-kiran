@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Booking drawer: friendlier layout (static mockup, fake names)</title>
+<style>
+:root{--b:#08463d;--bs:#053a33;--bt:#e2eeeb;--bg:#f4f6f5;--ink:#101412;--ink2:#424d49;--mut:#77827e;--line:#e2e8e5;--line2:#d0d8d5;--ok:#1f7a54;--oks:#e4f3ec;--warn:#b26a00;--warns:#fdf1dc;--bad:#b3372f;--bads:#fbe7e5;--info:#2c5fa8;--infos:#e6eef9}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 560px;gap:24px;max-width:1280px;margin:0 auto;padding:20px 24px;min-height:100vh}
+.left{min-width:0}
+.ctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px;padding:10px 12px;background:#fff;border:1px dashed var(--line2);border-radius:10px;font-size:12.5px;color:var(--ink2)}.ctl select{height:30px;border:1px solid var(--line2);border-radius:8px;padding:0 8px;font:inherit;background:#fff}.ctl label{display:flex;gap:6px;align-items:center}
+h1{margin:6px 0 4px;font-size:22px;letter-spacing:-.01em}.sub{color:var(--mut);margin:0 0 14px}
+.legend{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px}.legend h3{margin:0 0 6px;font-size:15px}.legend ol{margin:0;padding-left:20px;display:grid;gap:7px;color:var(--ink2)}
+.note{display:none;position:absolute;z-index:6;width:20px;height:20px;border-radius:50%;background:#c24a2b;color:#fff;font-size:11px;font-weight:700;place-items:center}body.notes .note{display:grid}
+.cmp{margin-top:14px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px;color:var(--ink2)}.cmp h3{margin:0 0 6px;font-size:15px;color:var(--ink)}.cmp ul{margin:0;padding-left:18px;display:grid;gap:4px}
+/* drawer */
+.drawer{position:sticky;top:20px;height:calc(100vh - 40px);display:flex;flex-direction:column;background:#fff;border:1px solid var(--line2);border-radius:16px;box-shadow:0 18px 50px rgba(10,24,20,.18);overflow:hidden}
+.dh{display:flex;align-items:flex-start;gap:10px;padding:14px 18px 12px 28px;border-bottom:1px solid var(--line);position:relative}
+.dh .ttl{flex:1;min-width:0}.no{font:650 18px ui-monospace,Menlo,monospace;letter-spacing:-.01em}.meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:5px;color:var(--mut);font-size:12.5px}
+.nav{display:flex;align-items:center;gap:4px;color:var(--mut);font-size:12px}.nav button,.x{width:30px;height:30px;border:1px solid var(--line2);background:#fff;border-radius:8px;font-size:14px;line-height:1}.nav button:hover,.x:hover{border-color:var(--b);color:var(--b)}.x{border-color:transparent;font-size:16px}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:0 9px 0 7px;height:22px;border-radius:99px;font-size:12px;font-weight:550;white-space:nowrap}.pill:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.ok{background:var(--oks);color:var(--ok)}.wn{background:var(--warns);color:var(--warn)}.bd{background:var(--bads);color:var(--bad)}.inf{background:var(--infos);color:var(--info)}.nu{background:#eceff0;color:var(--ink2)}
+.body{flex:1;overflow:auto;padding:14px 18px 18px;display:grid;gap:12px;align-content:start}
+.next{position:relative;display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;font-size:13.5px;border:1px solid transparent}.next.info{background:var(--infos);color:#1d4678;border-color:#d3e1f5}.next.warn{background:var(--warns);color:#7a4a00;border-color:#f0d9ac}.next.ok{background:var(--oks);color:#17593d;border-color:#c9e6d8}.next.bad{background:var(--bads);color:#8c2a24;border-color:#f2cbc7}.next .ic{font-size:15px;line-height:1.3}
+.facts{position:relative;display:grid;grid-template-columns:1.35fr 1.35fr .95fr .95fr;gap:0;border:1px solid var(--line);border-radius:12px;background:#fff}.fact{padding:9px 12px;min-width:0}.fact+.fact{border-left:1px solid var(--line)}.fact small{display:block;color:var(--mut);font-size:11px;letter-spacing:.05em;text-transform:uppercase;font-weight:600}.fact b{display:block;font-weight:600;line-height:1.3}.fact span{display:block;color:var(--mut);font-size:12.5px}
+.card{position:relative;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff}.card h4{margin:0 0 8px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mut);font-weight:600;display:flex;justify-content:space-between;align-items:center}
+.cust .nm{font-size:16px;font-weight:650}.row{display:flex;align-items:center;gap:8px;padding:5px 0}.row .k{width:54px;color:var(--mut);font-size:12.5px}.row .v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row a{color:var(--ink);text-decoration:none;border-bottom:1px dotted var(--line2)}
+.ib{height:26px;padding:0 9px;border:1px solid var(--line2);background:#fff;border-radius:7px;font-size:12px;color:var(--ink2);display:inline-flex;align-items:center;gap:5px}.ib:hover{border-color:var(--b);color:var(--b)}
+.more{border:0;background:none;color:var(--b);font-size:12.5px;padding:4px 0;text-decoration:underline}
+.callout{position:relative;border-radius:12px;padding:11px 14px;background:#fff8e8;border:1px solid #f0d9ac}.callout h4{margin:0 0 4px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--warn);font-weight:650}.callout p{margin:0;color:#4d3300}.callout dl{margin:6px 0 0;display:grid;grid-template-columns:90px 1fr;gap:3px 10px;font-size:13px}.callout dt{color:var(--warn)}.callout dd{margin:0}
+.steps{display:flex;margin:4px 0 12px}.st{flex:1;text-align:center;position:relative;min-width:0}.st:before{content:"";position:absolute;top:10px;left:-50%;width:100%;height:2px;background:var(--line2)}.st:first-child:before{display:none}.st.done:before,.st.cur:before{background:var(--b)}
+.dot{position:relative;z-index:1;width:22px;height:22px;margin:0 auto;border-radius:50%;background:#fff;border:2px solid var(--line2);display:grid;place-items:center;font-size:11px;color:#fff}.st.done .dot{background:var(--b);border-color:var(--b)}.st.cur .dot{border-color:var(--b);box-shadow:0 0 0 4px var(--bt);background:#fff}.st.cur .dot:after{content:"";width:8px;height:8px;border-radius:50%;background:var(--b)}.st.cur.warn .dot{border-color:#d9962b;box-shadow:0 0 0 4px var(--warns)}.st.cur.warn .dot:after{background:#d9962b}.st.cur.warn:before{background:#d9962b}
+.st .l{font-size:12px;font-weight:600;margin-top:6px}.st .d{font-size:11px;color:var(--mut)}.st:not(.done):not(.cur) .l{color:var(--mut);font-weight:500}
+.hint{color:var(--ink2);font-size:13px;margin:0 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:42px;padding:6px 8px;border:1px solid var(--line2);border-radius:10px;background:#fff;cursor:text}.chips:focus-within{border-color:var(--b);box-shadow:0 0 0 3px rgba(8,70,61,.14)}.chips input{flex:1;min-width:130px;border:0;outline:0;font:inherit;background:none;padding:4px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 4px 0 10px;border-radius:99px;background:var(--bt);color:var(--b);font:600 12.5px ui-monospace,Menlo,monospace}.chip button{border:0;background:none;width:18px;height:18px;border-radius:50%;color:inherit;line-height:1}.chip button:hover{background:rgba(8,70,61,.14)}
+.fine{color:var(--mut);font-size:12px;margin:6px 0 0;display:flex;justify-content:space-between;gap:8px}
+.codes .chip{background:#eef2f0;color:var(--ink2);padding:0 10px}
+.links{display:flex;gap:14px;margin-top:10px}.links button{border:0;background:none;color:var(--ink2);font-size:12.5px;text-decoration:underline;padding:0}.links button.danger{color:var(--bad)}
+details{border:1px solid var(--line);border-radius:12px;background:#fff;position:relative}summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:11px 14px}summary::-webkit-details-marker{display:none}summary .t{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mut);font-weight:600}summary .s{flex:1;text-align:right;color:var(--ink2);font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}summary:after{content:"▾";color:var(--mut);font-size:11px}details[open] summary:after{content:"▴"}
+.det{padding:0 14px 12px}table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--mut);font-weight:600;font-size:11.5px;padding:4px 0}td{padding:5px 0;border-top:1px solid var(--line)}td:last-child,th:last-child{text-align:right}.tot td{font-weight:650}
+.foot{display:flex;align-items:center;gap:10px;padding:12px 18px 12px 30px;border-top:1px solid var(--line);background:#fff;position:relative;box-shadow:0 -6px 16px rgba(10,24,20,.05)}.foot .why{flex:1;color:var(--mut);font-size:12px;min-width:0}
+.btn{height:40px;padding:0 18px;border-radius:10px;border:1px solid var(--line2);background:#fff;font-weight:550;display:inline-flex;align-items:center;gap:8px}.btn:hover{border-color:var(--b);color:var(--b)}.btn.p{background:var(--b);border-color:var(--b);color:#fff}.btn.p:hover{background:var(--bs)}.btn[disabled]{opacity:.45;cursor:not-allowed}.btn.p[disabled]:hover{background:var(--b)}
+.modal{position:fixed;inset:0;background:rgba(10,20,17,.45);display:none;place-items:center;z-index:50}.modal.on{display:grid}.mbox{width:420px;max-width:92vw;background:#fff;border-radius:14px;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.3)}.mbox h3{margin:0 0 6px}.mbox p{margin:0 0 14px;color:var(--ink2)}.mbox .acts{display:flex;justify-content:flex-end;gap:8px}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#101412;color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60}.toast.on{opacity:1}
+@media(max-width:1000px){.stage{grid-template-columns:1fr}.drawer{position:relative;height:auto;min-height:80vh}}
+</style>
+</head>
+<body class="notes">
+<div class="stage">
+  <div class="left">
+    <div class="ctl"><strong>Mockup controls</strong>
+      <label>Booking <select id="sc"></select></label>
+      <label><input type="checkbox" id="n" checked> Show what changed (numbered)</label>
+      <span style="color:var(--mut)">Try: type a code and press Enter, Copy icons, More, the ↑ ↓ arrows, the footer button.</span></div>
+    <h1>Booking drawer</h1>
+    <p class="sub">The panel that opens when you click a booking. Pick a scenario above to see each state.</p>
+    <div class="legend"><h3>What changed and why</h3><ol id="lg"></ol></div>
+    <div class="cmp"><h3>Same as today</h3><ul>
+      <li>Same data and same actions; the same four tracking calls with the same request bodies. Item codes still go as one list.</li>
+      <li>Every tracking action still asks for confirmation and says when it emails the customer.</li>
+      <li>Nothing is removed. The Order table and the status history are collapsed by default, one tap to open.</li></ul></div>
+  </div>
+  <aside class="drawer" id="dr" aria-label="Booking details"></aside>
+</div>
+<div class="modal" id="md"><div class="mbox"><h3 id="mt"></h3><p id="mp"></p><div class="acts"><button class="btn" id="mc">Cancel</button><button class="btn p" id="mo">Confirm</button></div></div></div>
+<div class="toast" id="ts"></div>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const N=(n,st)=>`<span class="note" style="${st}">${n}</span>`;
+const J={ceramic:['Created','Drying','Firing','Painting','Ready','Collected'],terracotta:['Created','Drying','Firing','Ready','Collected']};
+const SC=[
+{k:'Ceramic · workshop not completed yet',no:'BP-2039',pills:[['ok','Confirmed'],['inf','Ceramic']],created:'Created 22 Nov, 9:31 pm',name:'Fatima Carter',phone:'+971 50 138 8031',email:'fatima.carter@example.com',addr:'Sample address, Dubai, UAE',wk:'Ceramic Hand-Building',pkg:'Ceramic Hand-Building',d:'Today',dd:'Tue 1 Dec',t:'2:00 – 3:30 PM',g:'2 adults',tot:'AED 472.50',order:[['Ceramic Hand-Building','2 adults','225','450']],sub:'AED 450',tax:'AED 22.50',clay:'ceramic',cur:-1,next:['info','⏱','<b>Today, 2:00 – 3:30 PM.</b> Workshop not completed yet. Add the item codes when it ends.'],hist:[]},
+{k:'Ceramic · in firing',no:'BP-2012',pills:[['ok','Confirmed'],['inf','Ceramic']],created:'Created 21 Nov, 5:10 pm',name:'Hana Costa',phone:'+971 50 145 2210',email:'hana.costa@example.com',addr:'Marina Walk, Dubai, UAE',wk:'Ceramic Hand-Building',pkg:'Ceramic Hand-Building',d:'',dd:'Sat 28 Nov',t:'10:30 AM – 12:00 PM',g:'2 adults, 1 child',tot:'AED 567',order:[['Ceramic Hand-Building','2 adults, 1 child','189','567']],sub:'AED 540',tax:'AED 27',clay:'ceramic',cur:2,dates:['21 Nov','24 Nov','28 Nov'],codes:['HC-4821','HC-4822','HC-4823'],next:['info','🔥','<b>In the kiln since 28 Nov.</b> Next step: painting.'],hist:[['Firing','28 Nov, 9:15 am'],['Drying','24 Nov, 10:00 am'],['Created','21 Nov, 5:10 pm']]},
+{k:'Terracotta · ready, customer note',no:'BP-2018',pills:[['ok','Confirmed'],['inf','Terracotta']],created:'Created 27 Nov, 7:07 pm',name:'Priya Nair',phone:'+971 50 104 7514',email:'priya.nair@example.com',addr:'JLT, Dubai, UAE',wk:'Terracotta Wheel Experience',pkg:'Terracotta Wheel Experience',d:'',dd:'Fri 13 Nov',t:'10:30 AM – 12:00 PM',g:'1 adult',tot:'AED 283.50',order:[['Terracotta Wheel Experience','1 adult','270','270']],sub:'AED 270',tax:'AED 13.50',clay:'terracotta',cur:3,dates:['13 Nov','16 Nov','20 Nov','2 Dec'],codes:['TC-1190'],note:['Customer note','Birthday surprise for my sister. Please keep the piece wrapped when she collects it.'],next:['ok','✔','<b>Ready for collection since 2 Dec.</b> Waiting for the customer.'],hist:[['Ready','2 Dec, 8:40 am'],['Firing','20 Nov, 9:00 am'],['Drying','16 Nov, 11:10 am'],['Created','13 Nov, 1:20 pm']]},
+{k:'Ceramic · delayed',no:'BP-2021',pills:[['ok','Confirmed'],['wn','Delayed'],['inf','Ceramic']],created:'Created 27 Nov, 2:19 am',name:'Omar Costa',phone:'+971 50 105 5433',email:'omar.costa@example.com',addr:'Al Barsha, Dubai, UAE',wk:'Ceramic Hand-Building',pkg:'Ceramic Hand-Building',d:'',dd:'Fri 20 Nov',t:'4:00 – 5:30 PM',g:'2 adults',tot:'AED 661.50',order:[['Ceramic Hand-Building','2 adults','300','600']],sub:'AED 630',tax:'AED 31.50',clay:'ceramic',cur:2,warn:1,dates:['20 Nov','23 Nov','27 Nov'],codes:['HC-5102','HC-5103'],next:['warn','⚠','<b>Delayed at firing.</b> “Needed extra care before firing.” It will not turn ready by itself: set it ready yourself.'],hist:[['Delayed','28 Nov, 10:02 am'],['Firing','27 Nov, 9:30 am'],['Drying','23 Nov, 10:15 am'],['Created','20 Nov, 6:00 pm']]},
+{k:'Air-dry · nothing to track',no:'BP-2006',pills:[['ok','Confirmed'],['nu','Air-dry']],created:'Created 30 Nov, 2:19 pm',name:'Sara Ali',phone:'+971 50 101 5838',email:'sara.ali@example.com',addr:'Downtown, Dubai, UAE',wk:'Air-Dry Clay Kids Session',pkg:'Air-Dry Clay Kids Session',d:'',dd:'Wed 2 Dec',t:'6:00 – 7:30 PM',g:'3 adults',tot:'AED 850.50',order:[['Air-Dry Clay Kids Session','3 adults','270','810']],sub:'AED 810',tax:'AED 40.50',clay:null,next:['info','⏱','<b>Wed 2 Dec, 6:00 – 7:30 PM.</b> Air-dry clay: pieces go home with the customer, nothing to track.'],hist:[]},
+{k:'Unpaid (opened from Unpaid & failed)',no:'BP-2024',pills:[['wn','Unpaid'],['nu','Pending']],created:'Created 26 Nov, 9:31 am',name:'Noor Noor',phone:'+971 50 106 3352',email:'noor.noor@example.com',addr:'Sample address, Dubai, UAE',wk:'Air-Dry Clay Kids Session',pkg:'Air-Dry Clay Kids Session',d:'Today',dd:'Tue 1 Dec',t:'10:30 AM – 12:00 PM',g:'6 guests',tot:'AED 756',order:[['Air-Dry Clay Kids Session','6 guests','126','756']],sub:'AED 720',tax:'AED 36',clay:null,unpaid:1,next:['bad','!','<b>Payment not completed</b> (6 days ago) and the session is <b>today</b>. Call the customer to confirm.'],hist:[]},
+];
+let cur=0,codes=[],more=false;
+SC.forEach((s,i)=>$('#sc').insertAdjacentHTML('beforeend',`<option value="${i}">${s.k}</option>`));
+const LEG=[
+'<b>Next-step line.</b> One sentence that says what this booking needs right now (today\'s time, in the kiln since…, payment not completed). Colour tells urgency.',
+'<b>The four facts that matter, in one row.</b> Workshop, session, guests, total. No dark tile, and no second copy of the total.',
+'<b>Customer in four lines.</b> Phone and email are tappable and have a copy button; WhatsApp is one button; the address hides under "More".',
+'<b>Notes get a loud box</b> only when they exist (customer note, gift message), so they are never missed and never take space otherwise.',
+'<b>Pottery tracking shows the whole journey.</b> Not started is normal, so it is grey and neutral, not a warning. Terracotta has 5 steps, ceramic 6. Item codes become chips: type a code, press Enter.',
+'<b>Footer action is always visible.</b> One primary button for the next step, no scrolling. It still opens the same confirm dialog, which says when the customer will be emailed.',
+'<b>Order and status history are collapsed</b> into one line each. One tap opens them.',
+'<b>↑ ↓ move to the previous or next booking</b> in the list behind (also the arrow keys), so going through today\'s sessions needs no closing and reopening.'];
+function render(){
+ const s=SC[cur],steps=s.clay?J[s.clay]:null;
+ const cs=steps&&s.cur>=0;
+ const primary=s.unpaid?['Call customer','',0]:!s.clay?['Mark collected','',0]:!cs?['Complete workshop & send tracking link','p',1]:s.warn?['Mark ready for collection','',0]:s.cur===steps.length-2?['Mark collected','',0]:['Move to '+steps[s.cur+1],'',0];
+ const why=s.unpaid?'You can also WhatsApp or email from the customer box.':!s.clay?'Air-dry bookings have nothing to track.':!cs?(codes.length?`${codes.length} code${codes.length>1?'s':''} · the customer is emailed a tracking link`:'Add at least one item code first'):'You will be asked to confirm. Some steps email the customer.';
+ const dis=(!s.unpaid&&s.clay&&!cs&&!codes.length);
+ $('#dr').innerHTML=`
+ <div class="dh">${N(8,'left:5px;top:18px')}<div class="ttl"><div class="no">${s.no}</div><div class="meta">${s.pills.map(p=>`<span class="pill ${p[0]}">${p[1]}</span>`).join('')}<span>${s.created}</span></div></div>
+  <div class="nav"><span>${cur+1} of ${SC.length}</span><button id="up" aria-label="Previous booking">↑</button><button id="dn" aria-label="Next booking">↓</button></div><button class="x" aria-label="Close">✕</button></div>
+ <div class="body">
+  <div class="next ${s.next[0]}">${N(1,'left:-10px;top:-6px')}<span class="ic">${s.next[1]}</span><span>${s.next[2]}</span></div>
+  <div class="facts">${N(2,'left:-10px;top:-6px')}
+   <div class="fact"><small>Workshop</small><b>${s.wk}</b></div>
+   <div class="fact"><small>Session</small><b>${s.d||s.dd}</b><span>${s.d?s.dd+' · ':''}${s.t}</span></div>
+   <div class="fact"><small>Guests</small><b>${s.g}</b></div>
+   <div class="fact"><small>Total</small><b>${s.tot}</b><span>${s.unpaid?'unpaid':'paid'}</span></div></div>
+  <div class="card cust">${N(3,'left:-10px;top:-6px')}<h4>Customer <span></span></h4>
+   <div class="nm">${s.name}</div>
+   <div class="row"><span class="k">Phone</span><span class="v"><a href="#">${s.phone}</a></span><button class="ib cp" data-c="${s.phone}">⧉ Copy</button></div>
+   <div class="row"><span class="k">Email</span><span class="v"><a href="#">${s.email}</a></span><button class="ib cp" data-c="${s.email}">⧉ Copy</button></div>
+   <div class="row" style="padding-top:8px"><button class="ib">✆ WhatsApp</button><button class="more" id="mo2">${more?'Hide address':'More'}</button></div>
+   ${more?`<div class="row"><span class="k">Address</span><span class="v">${s.addr}</span></div>`:''}</div>
+  ${s.note?`<div class="callout">${N(4,'left:-10px;top:-6px')}<h4>${s.note[0]}</h4><p>${s.note[1]}</p></div>`:''}
+  ${steps?`<div class="card">${N(5,'left:-10px;top:-6px')}<h4>Pottery tracking · ${s.clay==='ceramic'?'Ceramic':'Terracotta'} clay</h4>
+   <div class="steps">${steps.map((l,i)=>`<div class="st ${cs&&i<s.cur?'done':''} ${cs&&i===s.cur?'cur'+(s.warn?' warn':''):''}"><div class="dot">${cs&&i<s.cur?'✓':''}</div><div class="l">${l}</div><div class="d">${cs&&s.dates&&s.dates[i]?s.dates[i]:(cs&&i<=s.cur?'':'—')}</div></div>`).join('')}</div>
+   ${!cs?`<p class="hint">Not started. When the workshop is over, type each code written on the pieces (press Enter after each). The customer gets a tracking link.</p>
+     <div class="chips" id="cb">${codes.map((c,i)=>`<span class="chip">${c}<button data-i="${i}" aria-label="Remove ${c}">✕</button></span>`).join('')}<input id="ci" placeholder="${codes.length?'Add another code':'e.g. BP-1042, then Enter'}" autocomplete="off"></div>
+     <div class="fine"><span>Paste several at once, separated by commas or new lines.</span><span>${codes.length} code${codes.length===1?'':'s'}</span></div>`
+   :`<div class="codes"><div class="fine" style="margin:0 0 6px"><span>Item codes</span></div><div style="display:flex;gap:6px;flex-wrap:wrap">${(s.codes||[]).map(c=>`<span class="chip">${c}</span>`).join('')}</div></div>
+     ${s.cur<steps.length-1&&!s.warn?`<div class="links"><button>Mark delayed…</button><button class="danger">Discard…</button></div>`:''}`}
+  </div>`:`<div class="card" style="color:var(--mut)">${N(5,'left:-10px;top:-6px')}<h4>Pottery tracking</h4>${s.unpaid?'Starts after payment.':'Air-dry clay: nothing to track.'}</div>`}
+  <details>${N(7,'left:-10px;top:8px')}<summary><span class="t">Order</span><span class="s">${s.pkg} · ${s.g} · ${s.tot}</span></summary><div class="det"><table><thead><tr><th>Package</th><th>Guests</th><th>Price</th><th>Subtotal</th></tr></thead><tbody>${s.order.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`).join('')}<tr><td colspan="3">Tax (5%)</td><td>${s.tax}</td></tr><tr class="tot"><td colspan="3">Total</td><td>${s.tot}</td></tr></tbody></table></div></details>
+  ${s.hist.length?`<details><summary><span class="t">Status history</span><span class="s">${s.hist.length} updates · latest ${s.hist[0][0]}</span></summary><div class="det"><table><tbody>${s.hist.map(h=>`<tr><td>${h[0]}</td><td>${h[1]}</td></tr>`).join('')}</tbody></table></div></details>`:''}
+ </div>
+ <div class="foot">${N(6,'left:6px;top:20px')}<span class="why">${why}</span>${s.unpaid?'<button class="btn">WhatsApp</button>':''}<button class="btn ${primary[1]||(s.unpaid||s.clay&&cs?'p':'p')}" id="pb" ${dis?'disabled':''}>${primary[0]}</button></div>`;
+ $('#lg').innerHTML=LEG.map(x=>`<li>${x}</li>`).join('');
+ $('#sc').value=cur;
+}
+const toast=t=>{$('#ts').textContent=t;$('#ts').classList.add('on');setTimeout(()=>$('#ts').classList.remove('on'),1600)};
+const addCodes=raw=>{raw.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean).forEach(c=>{if(!codes.includes(c))codes.push(c)})};
+document.addEventListener('click',e=>{
+ if(e.target.closest('#up')){cur=(cur+SC.length-1)%SC.length;codes=[];more=false;render();return}
+ if(e.target.closest('#dn')){cur=(cur+1)%SC.length;codes=[];more=false;render();return}
+ if(e.target.id==='mo2'){more=!more;render();return}
+ const cp=e.target.closest('.cp');if(cp){toast('Copied '+cp.dataset.c);return}
+ const rm=e.target.closest('.chip button');if(rm){codes.splice(+rm.dataset.i,1);render();$('#ci')?.focus();return}
+ if(e.target.closest('#cb')&&e.target.id!=='ci')$('#ci')?.focus();
+ const pb=e.target.closest('#pb');if(pb&&!pb.disabled){const s=SC[cur];
+  const m=s.unpaid?null:!s.clay?['Mark this booking as collected?','The customer has taken their pieces home. This closes the booking.']:!(J[s.clay]&&s.cur>=0)?['Complete the workshop and email the customer?',`The customer is emailed a tracking link and the journey starts at Created. Codes: ${codes.join(', ')}.`]:['Move to the next step?','You will be asked again for any step that emails the customer.'];
+  if(!m){toast('Calling '+s.phone+' (mock)');return}$('#mt').textContent=m[0];$('#mp').textContent=m[1];$('#md').classList.add('on')}
+ if(e.target.id==='mc'||e.target.id==='md')$('#md').classList.remove('on');
+ if(e.target.id==='mo'){$('#md').classList.remove('on');toast('Done (mock only, nothing was sent)')}
+});
+document.addEventListener('keydown',e=>{const i=e.target;
+ if(i.id==='ci'){if(e.key==='Enter'||e.key===','){e.preventDefault();addCodes(i.value);i.value='';render();$('#ci').focus()}else if(e.key==='Backspace'&&!i.value&&codes.length){codes.pop();render();$('#ci').focus()}return}
+ if(i.tagName==='INPUT'||i.tagName==='SELECT')return;
+ if(e.key==='ArrowDown'){cur=(cur+1)%SC.length;codes=[];render()}if(e.key==='ArrowUp'){cur=(cur+SC.length-1)%SC.length;codes=[];render()}});
+document.addEventListener('paste',e=>{if(e.target.id==='ci'){e.preventDefault();addCodes((e.clipboardData||window.clipboardData).getData('text'));render();$('#ci').focus()}});
+$('#sc').onchange=e=>{cur=+e.target.value;codes=[];more=false;render()};$('#n').onchange=e=>document.body.classList.toggle('notes',e.target.checked);
+render();
+</script>
+</body>
+</html>
