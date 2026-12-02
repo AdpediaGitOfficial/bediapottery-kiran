@@ -257,3 +257,25 @@ describe('two checkouts at the same moment: the first one saved wins', () => {
         expect(lost(second, [first])).toBe(false);
     });
 });
+describe('why a slot is unavailable (the code the website turns into a label)', () => {
+    it('FULL: a regular workshop whose 12 seats are all taken', () => {
+        const result = check('pottery', REGULAR['6:00 PM'], 1, [regular(12, REGULAR['6:00 PM'])]);
+        expect(result.code).toBe(rules.UNAVAILABLE_CODES.FULL);
+    });
+    it('BOOKED: an event cannot have a time another booking already holds', () => {
+        const result = check('events', EVENT['6:00 PM'], 12, [regular(1, REGULAR['6:00 PM'])]);
+        expect(result.code).toBe(rules.UNAVAILABLE_CODES.BOOKED);
+    });
+    it('BOOKED: a regular workshop cannot share its time with an event', () => {
+        const result = check('pottery', REGULAR['6:00 PM'], 1, [event(14, EVENT['6:00 PM'])]);
+        expect(result.code).toBe(rules.UNAVAILABLE_CODES.BOOKED);
+    });
+    it('CLOSED: the lunch break and times that cannot be read', () => {
+        expect(check('pottery', { startTime: '12:00 PM', endTime: '1:30 PM' }, 2, []).code).toBe(rules.UNAVAILABLE_CODES.CLOSED);
+        expect(check('pottery', {}, 2, []).code).toBe(rules.UNAVAILABLE_CODES.CLOSED);
+    });
+    it('no code when the slot can be booked', () => {
+        expect(check('events', EVENT['6:00 PM'], 12, []).code).toBeUndefined();
+        expect(check('pottery', REGULAR['6:00 PM'], 2, []).code).toBeUndefined();
+    });
+});

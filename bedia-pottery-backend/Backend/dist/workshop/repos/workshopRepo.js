@@ -1181,6 +1181,7 @@ const fetchPotteryWorkshopCapacity = async (data) => {
             endTime,
             isBlocked: true,
             reason: blockedTimes_1.SLOT_BLOCKED_REASON,
+            reasonCode: studioRules_1.UNAVAILABLE_CODES.CLOSED,
             totalCapacity: (0, slotCapacity_1.isEventsBooking)(data.bookingType)
                 ? slotCapacity_1.EXCLUSIVE_EVENT_SLOT_CAPACITY
                 : slotCapacity_1.STANDARD_SLOT_CAPACITY,
@@ -1204,6 +1205,7 @@ const fetchPotteryWorkshopCapacity = async (data) => {
         endTime,
         isBlocked: false,
         reason: studio.reason,
+        reasonCode: studio.code || null,
         totalCapacity: studio.capacity,
         bookedCount: studio.booked,
         remainingCapacity: studio.remaining,

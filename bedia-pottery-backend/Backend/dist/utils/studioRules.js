@@ -24,6 +24,13 @@ exports.raceLost = exports.evaluateSlot = exports.checkSlotTimes = exports.occup
 const slotCapacity_1 = require("./slotCapacity");
 const slotOverlap_1 = require("./slotOverlap");
 exports.INVALID_SLOT_REASON = 'This time slot is not available for booking.';
+/**
+ * Why a slot is unavailable, in one word the website can turn into a label:
+ *  - FULL:   a regular workshop whose 12 seats are all taken;
+ *  - BOOKED: another booking (or an event) already holds this time;
+ *  - CLOSED: the time can never be booked (lunch break, unreadable times).
+ */
+exports.UNAVAILABLE_CODES = { FULL: 'FULL', BOOKED: 'BOOKED', CLOSED: 'CLOSED' };
 exports.LUNCH_REASON = "This time slot falls in the studio's lunch break (12:00 PM to 1:00 PM).";
 exports.EVENT_GAP_MINUTES = 30;
 exports.LUNCH_START = 12 * 60;
@@ -95,16 +102,17 @@ const sum = (bookings) => bookings.reduce((total, b) => total + (Number(b.people
 const evaluateSlot = ({ type, slot, guests = 0, others = [] }) => {
     const isEvent = (0, slotCapacity_1.isEventsBooking)(type);
     const capacity = isEvent ? slotCapacity_1.EXCLUSIVE_EVENT_SLOT_CAPACITY : slotCapacity_1.STANDARD_SLOT_CAPACITY;
-    const blocked = (reason, booked = 0) => ({
+    const blocked = (reason, booked = 0, code = exports.UNAVAILABLE_CODES.BOOKED) => ({
         available: false,
         capacity,
         remaining: 0,
         booked,
         reason,
+        code,
     });
     const times = (0, exports.checkSlotTimes)(type, slot);
     if (!times.ok)
-        return blocked(times.reason);
+        return blocked(times.reason, 0, exports.UNAVAILABLE_CODES.CLOSED);
     const conflicting = others.filter((other) => conflicts(type, slot, other));
     if (isEvent) {
         // An event needs the time completely free.
@@ -125,7 +133,7 @@ const evaluateSlot = ({ type, slot, guests = 0, others = [] }) => {
     const booked = sum(conflicting);
     const remaining = Math.max(0, capacity - booked);
     if (remaining <= 0)
-        return blocked(slotCapacity_1.SLOT_UNAVAILABLE_REASON, booked);
+        return blocked(slotCapacity_1.SLOT_UNAVAILABLE_REASON, booked, exports.UNAVAILABLE_CODES.FULL);
     const fits = guests <= remaining;
     return {
         available: fits,

@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, ChangeEvent, useEffect } from "react";
 import { format } from "date-fns";
 import { useFilteredTimeSlots } from "@/hooks/useFilteredTimeSlots";
-import { useUnavailableSlots } from "@/hooks/useUnavailableSlots";
+import { useUnavailableSlotReasons } from "@/hooks/useUnavailableSlots";
 import DateSelector from "../product/DateSelector";
 import TimeSlotSelector from "../product/TimeSlotSelector";
 import ProductMedia from "../product/ProductMedia";
@@ -217,7 +217,8 @@ const [capacityLoading, setCapacityLoading] = useState(false);
   const availableSlots = useFilteredTimeSlots(selectedDate, workshop.defaultSlots);
   // One booking owns a time window: slots someone else has taken are marked
   // unavailable, and checked again while this page stays open.
-  const unavailableSlotIds = useUnavailableSlots(formattedDate, availableSlots, "pottery");
+  const unavailableReasons = useUnavailableSlotReasons(formattedDate, availableSlots, "pottery");
+  const unavailableSlotIds = useMemo(() => Object.keys(unavailableReasons), [unavailableReasons]);
   useEffect(() => {
     if (selectedSlotId && unavailableSlotIds.includes(selectedSlotId)) {
       setSelectedSlotId(null);
@@ -583,6 +584,7 @@ const [capacityLoading, setCapacityLoading] = useState(false);
                   selectedSlotId={selectedSlotId}
                   onSlotSelect={handleSlotSelect}
                   unavailableSlotIds={unavailableSlotIds}
+                  unavailableReasons={unavailableReasons}
                 />
                 {slotError && (
                   <p className="mt-3 text-sm text-red-600">{slotError}</p>

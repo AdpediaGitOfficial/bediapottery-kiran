@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { getPotteryCapacity } from '@/services/avaliablity.service'
 
 interface SlotRef {
@@ -6,6 +6,9 @@ interface SlotRef {
   startTime: string
   endTime: string
 }
+
+/** slot id -> why it is unavailable (FULL, BOOKED or CLOSED). */
+export type UnavailableReasons = Record<string, string>
 
 /**
  * Which of a day's time slots are unavailable right now.
@@ -20,20 +23,20 @@ interface SlotRef {
  * A slot whose status cannot be fetched is treated as available (the booking
  * itself is checked again on the server).
  */
-export function useUnavailableSlots(
+export function useUnavailableSlotReasons(
   date: string,
   slots: SlotRef[],
   bookingType?: string,
   refreshMs = 30000,
-): string[] {
-  const [unavailableIds, setUnavailableIds] = useState<string[]>([])
+): UnavailableReasons {
+  const [unavailable, setUnavailable] = useState<UnavailableReasons>({})
   const slotsRef = useRef(slots)
   slotsRef.current = slots
   const slotsKey = slots.map((s) => `${s._id}|${s.startTime}|${s.endTime}`).join(',')
 
   useEffect(() => {
     if (!date || !slotsKey) {
-      setUnavailableIds([])
+      setUnavailable({})
       return
     }
 
@@ -51,18 +54,25 @@ export function useUnavailableSlots(
               endTime: slot.endTime,
               ...(bookingType ? { bookingType } : {}),
             })
-            return { id: slot._id, unavailable: !!res?.result && res.result.remainingCapacity <= 0 }
+            const closed = !!res?.result && res.result.remainingCapacity <= 0
+            // An older server sends no reason: treat it as before ("fully booked").
+            return { id: slot._id, unavailable: closed, code: res?.result?.reasonCode || 'FULL' }
           } catch {
-            return { id: slot._id, unavailable: false }
+            return { id: slot._id, unavailable: false, code: 'FULL' }
           }
         }),
       )
 
       if (!cancelled) {
-        const next = results.filter((r) => r.unavailable).map((r) => r.id)
-        setUnavailableIds((current) =>
-          current.length === next.length && current.every((id, i) => id === next[i]) ? current : next,
-        )
+        const next: UnavailableReasons = {}
+        results.filter((r) => r.unavailable).forEach((r) => {
+          next[r.id] = r.code
+        })
+        setUnavailable((current) => {
+          const a = Object.keys(current)
+          const b = Object.keys(next)
+          return a.length === b.length && a.every((id) => current[id] === next[id]) ? current : next
+        })
       }
     }
 
@@ -80,5 +90,16 @@ export function useUnavailableSlots(
     }
   }, [date, slotsKey, bookingType, refreshMs])
 
-  return unavailableIds
+  return unavailable
+}
+
+/** The ids only, for callers that do not show a reason. */
+export function useUnavailableSlots(
+  date: string,
+  slots: SlotRef[],
+  bookingType?: string,
+  refreshMs = 30000,
+): string[] {
+  const reasons = useUnavailableSlotReasons(date, slots, bookingType, refreshMs)
+  return useMemo(() => Object.keys(reasons), [reasons])
 }

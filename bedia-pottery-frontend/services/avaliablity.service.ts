@@ -56,6 +56,8 @@ export type PotteryCapacityResult = {
   totalCapacity: number;
   bookedCount: number;
   remainingCapacity: number;
+  /** Why the slot cannot be booked: FULL, BOOKED or CLOSED (absent when it can). */
+  reasonCode?: 'FULL' | 'BOOKED' | 'CLOSED' | null;
 };
 
 export type PotteryCapacityResponse = {

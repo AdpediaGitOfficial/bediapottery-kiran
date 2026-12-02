@@ -15,6 +15,15 @@ interface TimeSlotSelectorProps {
   className?: string
   /** Slots someone else has already taken; shown greyed out and not selectable. */
   unavailableSlotIds?: string[]
+  /** Why each unavailable slot is unavailable (FULL, BOOKED or CLOSED), by slot id. */
+  unavailableReasons?: Record<string, string>
+}
+
+// What the customer reads under a greyed-out slot.
+const unavailableLabel = (code?: string) => {
+  if (code === 'BOOKED') return 'ALREADY BOOKED'
+  if (code === 'CLOSED') return 'NOT AVAILABLE'
+  return 'FULLY BOOKED'
 }
 
 const TimeSlotSelector: React.FC<TimeSlotSelectorProps> = ({
@@ -23,6 +32,7 @@ const TimeSlotSelector: React.FC<TimeSlotSelectorProps> = ({
   onSlotSelect,
   className = '',
   unavailableSlotIds = [],
+  unavailableReasons = {},
 }) => {
   if (slots.length === 0) {
     return null
@@ -47,7 +57,7 @@ const TimeSlotSelector: React.FC<TimeSlotSelectorProps> = ({
           >
             {slot.startTime} - {slot.endTime}
             {unavailableSlotIds.includes(slot._id) && (
-              <span className="block text-xs font-normal">FULLY BOOKED</span>
+              <span className="block text-xs font-normal">{unavailableLabel(unavailableReasons[slot._id])}</span>
             )}
           </button>
         ))}
