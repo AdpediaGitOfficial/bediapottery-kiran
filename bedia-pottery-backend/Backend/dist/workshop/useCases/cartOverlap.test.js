@@ -2,8 +2,8 @@
 /**
  * The cart follows the studio rules, so a session that could not be booked is
  * refused when it is added, not only at checkout: two regular workshops at the same
- * time share the 12 seats; an event cannot share its time with anything, nor can
- * anything share with an event or the 30 minutes after it. Lines for the same
+ * time share the 12 seats; an event cannot share its time with anything. Only two
+ * events keep 30 minutes apart; a class may start the moment an event ends. Lines for the same
  * session (same workshop and slot) belong together, and gifts have no time.
  *
  * The repo is faked; the real cart logic runs.
@@ -122,14 +122,13 @@ describe('an event cannot share its time', () => {
             message: workshopUseCase_1.CART_OVERLAP_MESSAGE,
         });
     });
-    it('the 8:00 PM class is refused after a 6:00-8:00 PM event: it starts inside the 30-minute gap', async () => {
+    it('the 8:00 PM class may be added after a 6:00-8:00 PM event: it starts when the event ends', async () => {
         withCart(eventLine(EVENT_6PM));
-        await expect((0, workshopUseCase_1.addToCartUseCase)(addRequest(WORKSHOP_KIDS, KIDS_8PM))).rejects.toMatchObject({
-            message: workshopUseCase_1.CART_OVERLAP_MESSAGE,
-        });
+        await (0, workshopUseCase_1.addToCartUseCase)(addRequest(WORKSHOP_KIDS, KIDS_8PM));
+        expect(mockStore.cart.items).toHaveLength(2);
     });
-    it('a class may start exactly 30 minutes after an event ends', async () => {
-        withCart(eventLine(EVENT_330PM)); // ends 5:30, the gap runs to 6:00
+    it('a class may start after an event ends', async () => {
+        withCart(eventLine(EVENT_330PM)); // ends 5:30
         await (0, workshopUseCase_1.addToCartUseCase)(addRequest(WORKSHOP_KIDS, KIDS_6PM));
         expect(mockStore.cart.items).toHaveLength(2);
     });

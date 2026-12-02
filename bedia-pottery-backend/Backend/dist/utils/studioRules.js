@@ -10,11 +10,12 @@ exports.raceLost = exports.evaluateSlot = exports.checkSlotTimes = exports.occup
  *  - A private event (Kids Birthday, Adults Birthday, Corporate) takes 12-25
  *    guests and needs the time to be completely free. Once booked, nothing else
  *    can use that time.
- *  - After an event nothing may start for 30 minutes. There is no gap before an
- *    event and none between regular workshops.
+ *  - Two events keep 30 minutes between them. A regular workshop needs no gap:
+ *    it may start the moment an event ends (and an event the moment a regular
+ *    workshop ends). There is none between regular workshops either.
  *  - 12:00-1:00 PM is the lunch break: no regular workshop may run in it. A
  *    private event sets its own hours (a full-day event may run through lunch);
- *    it is protected by its own times plus the 30 minutes after.
+ *    it is protected by its own times.
  *
  * Everything here is pure (no database), so the rules can be tested on their own.
  * `slot` is `{ startTime, endTime }` ("10:30 AM"); an `other` booking is
@@ -36,7 +37,11 @@ const toSpan = (slot) => {
     return { start, end };
 };
 exports.toSpan = toSpan;
-/** The time a booking keeps: an event also keeps the 30 minutes after it. */
+/**
+ * The time a booking keeps against another EVENT: an event also keeps the 30
+ * minutes after it. Against a regular workshop an event keeps only its own hours
+ * (see `conflicts`).
+ */
 const occupiedSpan = (type, span) => ({
     start: span.start,
     end: span.end + ((0, slotCapacity_1.isEventsBooking)(type) ? exports.EVENT_GAP_MINUTES : 0),
@@ -60,15 +65,23 @@ const checkSlotTimes = (type, slot) => {
     return { ok: true };
 };
 exports.checkSlotTimes = checkSlotTimes;
-/** Does an existing booking take any of the time this request would keep? */
-const conflicts = (request, mine, other) => {
+/**
+ * Does an existing booking take any of the time this request would keep? Only
+ * two events keep a 30-minute gap from each other; every other pair (event and
+ * regular workshop, or two regular workshops) conflicts only on a real overlap.
+ */
+const conflicts = (type, request, other) => {
     const theirs = (0, exports.toSpan)(other.slot);
     if (!theirs) {
         // A stored slot that cannot be read still takes its time: fall back to the
         // plain overlap rule rather than ignoring it.
         return (0, slotOverlap_1.doSlotsOverlap)(request, other.slot || {});
     }
-    return overlaps(mine, (0, exports.occupiedSpan)(other.type, theirs));
+    const mine = (0, exports.toSpan)(request);
+    if ((0, slotCapacity_1.isEventsBooking)(type) && (0, slotCapacity_1.isEventsBooking)(other.type)) {
+        return overlaps((0, exports.occupiedSpan)(type, mine), (0, exports.occupiedSpan)(other.type, theirs));
+    }
+    return overlaps(mine, theirs);
 };
 const sum = (bookings) => bookings.reduce((total, b) => total + (Number(b.people) || 0), 0);
 /**
@@ -92,8 +105,7 @@ const evaluateSlot = ({ type, slot, guests = 0, others = [] }) => {
     const times = (0, exports.checkSlotTimes)(type, slot);
     if (!times.ok)
         return blocked(times.reason);
-    const mine = (0, exports.occupiedSpan)(type, (0, exports.toSpan)(slot));
-    const conflicting = others.filter((other) => conflicts(slot, mine, other));
+    const conflicting = others.filter((other) => conflicts(type, slot, other));
     if (isEvent) {
         // An event needs the time completely free.
         if (conflicting.length > 0)
@@ -106,7 +118,7 @@ const evaluateSlot = ({ type, slot, guests = 0, others = [] }) => {
             reason: guests <= capacity ? null : `Only ${capacity} seats available`,
         };
     }
-    // A regular workshop cannot share with an event (or its 30-minute gap).
+    // A regular workshop cannot share time with an event.
     if (conflicting.some((other) => (0, slotCapacity_1.isEventsBooking)(other.type))) {
         return blocked(slotCapacity_1.SLOT_UNAVAILABLE_REASON, sum(conflicting));
     }

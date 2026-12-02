@@ -4,7 +4,8 @@
  * through the real repository code (only the database models are stubbed):
  *   - regular workshops (Kids, Adults, Family) share 12 seats in total;
  *   - a private event needs the time completely free, then has 25;
- *   - an event blocks regular workshops during it and for 30 minutes after;
+ *   - an event blocks regular workshops only during it (a class may start the moment it ends);
+ *     two events keep 30 minutes between them;
  *   - the lunch break (12:00-1:00 PM) cannot be booked.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -134,14 +135,14 @@ describe('private events', () => {
             reason: slotCapacity_1.EVENT_SLOT_NOT_EXCLUSIVE_REASON,
         });
     });
-    it('an 8:00 PM class already booked also blocks the 6:00-8:00 PM event (its 30-minute gap)', async () => {
+    it('an 8:00 PM class already booked does not block the 6:00-8:00 PM event (no gap after an event)', async () => {
         booked('pottery', 2, mockKidsSlots['8:00']);
-        expect(await shown(mockCorporateSlots['6:00'], 'events')).toBe(0);
+        expect(await shown(mockCorporateSlots['6:00'], 'events')).toBe(25);
     });
-    it('a booked event blocks the classes in its time and the 30 minutes after', async () => {
+    it('a booked event blocks the classes in its time, but not the one that starts when it ends', async () => {
         booked('events', 14, mockCorporateSlots['6:00']);
         expect(await shown(mockKidsSlots['6:00'], 'pottery')).toBe(0); // during
-        expect(await shown(mockKidsSlots['8:00'], 'pottery')).toBe(0); // 8:00 is inside the gap until 8:30
+        expect(await shown(mockKidsSlots['8:00'], 'pottery')).toBe(12); // starts exactly when the event ends
         expect(await shown(mockKidsSlots['4:00'], 'pottery')).toBe(12); // before it: fine
         expect(await availability(mockIds.kids, mockKidsSlots['6:00'], 1, 'pottery')).toMatchObject({
             available: false,
