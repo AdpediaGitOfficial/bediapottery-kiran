@@ -24,16 +24,6 @@ const nextConfig = {
   reactStrictMode: true,
   // Do not advertise the framework in the X-Powered-By response header.
   poweredByHeader: false,
-  // Old duplicate workshop URLs -> the one correct URL (permanent / 301).
-  async redirects() {
-    return [
-      {
-        source: '/workshops/kids-workshop/beginners-handbuilding-1',
-        destination: '/workshops/kids-workshop/beginners-handbuilding',
-        permanent: true,
-      },
-    ]
-  },
   async headers() {
     return [
       {
