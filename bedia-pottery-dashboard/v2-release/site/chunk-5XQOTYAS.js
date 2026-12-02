@@ -1,0 +1,1 @@
+import{w as n}from"./chunk-YU3YQ2YQ.js";function l(r,e){r.confirm({nzTitle:e.title,nzContent:e.content,nzOkText:e.okText,nzOkDanger:!0,nzOnOk:()=>n(e.run()).then(e.onDone).catch(o=>e.onError(o?.error?.message||"Delete failed"))})}export{l as a};
