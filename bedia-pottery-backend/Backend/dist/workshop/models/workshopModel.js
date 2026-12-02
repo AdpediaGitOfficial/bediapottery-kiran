@@ -116,7 +116,13 @@ workshopSchema.pre('save', async function (next) {
         });
         let slug = baseSlug;
         let counter = 1;
-        while (await mongoose_1.default.model('workshop').exists({ slug })) {
+        // Deleted workshops are never served (pages are looked up with isDeleted:false),
+        // so they must not push a new workshop to "-1". Skip this record itself too.
+        while (await mongoose_1.default.model('workshop').exists({
+            slug,
+            isDeleted: { $ne: true },
+            _id: { $ne: this._id },
+        })) {
             slug = `${baseSlug}-${counter++}`;
         }
         this.slug = slug;
