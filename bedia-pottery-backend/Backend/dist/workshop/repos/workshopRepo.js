@@ -771,6 +771,27 @@ const orderExistsRepo = async (orderId) => {
 };
 exports.orderExistsRepo = orderExistsRepo;
 /**
+ * The booking types inside an order (and when the order was made), used to decide
+ * which app confirms it. Null when the order does not exist. Read-only: it never
+ * changes the order.
+ */
+const getOrderBookingTypesRepo = async (orderId) => {
+    const order = await workshopOrders_1.default.findOne({ _id: orderId })
+        .select('items.bookingId createdAt')
+        .lean();
+    if (!order)
+        return null;
+    const bookingIds = (order.items || []).map((item) => item.bookingId).filter(Boolean);
+    const bookings = bookingIds.length
+        ? await workshopBookingModel_1.default.find({ _id: { $in: bookingIds } }).select('bookingType').lean()
+        : [];
+    return {
+        bookingTypes: bookings.map((booking) => booking.bookingType).filter(Boolean),
+        createdAt: order.createdAt,
+    };
+};
+exports.getOrderBookingTypesRepo = getOrderBookingTypesRepo;
+/**
  * Pending orders that have a Stripe payment page and might have been paid: the
  * ones the payment check asks Stripe about. Orders whose page is known to be
  * expired are left out, and so is anything older than `since`.

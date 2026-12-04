@@ -30,6 +30,7 @@ jest.mock('../repos/workshopRepo', () => ({
     markOrderPaymentCheckedRepo: jest.fn().mockResolvedValue(undefined),
     markOrderPaidIfPendingRepo: jest.fn(),
     orderExistsRepo: jest.fn().mockResolvedValue(true),
+    getOrderBookingTypesRepo: jest.fn(),
     revertOrderToPendingRepo: jest.fn().mockResolvedValue(undefined),
     updateBookingsPaymentStatusByIds: jest.fn().mockResolvedValue(undefined),
     getBookingsByIdsRepo: jest.fn(),
@@ -68,6 +69,7 @@ beforeEach(() => {
             customer: { firstName: 'Mia', email: 'mia@example.com' },
         },
     ]);
+    workshopRepo_1.getOrderBookingTypesRepo.mockResolvedValue({ bookingTypes: ['pottery'], createdAt: new Date() });
     // the atomic claim: the first caller gets the order, anyone after gets null
     let claimed = false;
     workshopRepo_1.markOrderPaidIfPendingRepo.mockImplementation(async () => {

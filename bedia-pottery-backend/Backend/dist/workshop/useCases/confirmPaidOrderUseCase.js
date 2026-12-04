@@ -19,6 +19,7 @@ const workshopRepo_1 = require("../repos/workshopRepo");
 const workshopBookingMailService_1 = require("../../services/workshopBookingMailService");
 const generateGiftVoucher_1 = require("../../utils/generateGiftVoucher");
 const deriveClayType_1 = require("../../utils/deriveClayType");
+const orderOwner_1 = require("../../utils/orderOwner");
 const workshopModel_1 = __importDefault(require("../models/workshopModel"));
 // Generates the voucher PDF and persists the gift status for a single gift
 // booking, and hands the voucher back. Pulled out so multiple gift bookings can
@@ -105,19 +106,33 @@ const sendGiftVoucherEmails = async (giftBookings) => {
 /**
  * Confirms a paid order. Resolves to 'confirmed', or to 'already-processed' when
  * the order was already marked paid (a repeated webhook, or the payment check
- * arriving second). Throws when the order does not exist.
+ * arriving second), or to 'other-app' when the order belongs to the main (Privé)
+ * app and is left alone. Throws when the order does not exist.
  *
  * A failure before the bookings are confirmed hands the order back to pending and
  * rethrows, so the next attempt — Stripe's retry or the next payment check — runs
  * the whole job again. A failure after that point (the emails) is only logged:
  * the payment is fully recorded, and running it again would repeat what worked.
  */
-const confirmPaidOrderUseCase = async (orderId, paymentId) => {
+const confirmPaidOrderUseCase = async (orderId, paymentId, { otherAppGraceMs = Infinity, now = Date.now() } = {}) => {
     // Set once this call has marked the order paid, so a failure before the
     // bookings are updated can hand the order back for a retry.
     let claimedOrderId = null;
     let postPaymentWorkStarted = false;
     try {
+        // An order from the main (Privé) app is that app's to confirm, with its own
+        // email: leave it completely untouched here (nothing is marked paid). The
+        // payment check passes a grace period, after which an order the main app has
+        // still not confirmed (its webhook never arrived) is confirmed here anyway.
+        const owner = await (0, workshopRepo_1.getOrderBookingTypesRepo)(orderId);
+        if (owner && !(0, orderOwner_1.isPotteryOrder)(owner.bookingTypes)) {
+            // No creation time means the age is unknown: treat it as recent.
+            const ageMs = owner.createdAt ? now - new Date(owner.createdAt).getTime() : NaN;
+            if (!(ageMs >= otherAppGraceMs)) {
+                console.log('ORDER BELONGS TO THE MAIN APP, skipping:', String(orderId));
+                return 'other-app';
+            }
+        }
         // Claim the order: it is marked paid only if it is not paid already, in one
         // atomic step. Stripe delivers events at least once (and retries slow or
         // failed ones), so the same payment can arrive twice — only the first

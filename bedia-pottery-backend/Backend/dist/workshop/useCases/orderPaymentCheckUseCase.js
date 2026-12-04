@@ -19,6 +19,8 @@ const confirmPaidOrderUseCase_1 = require("./confirmPaidOrderUseCase");
 const objectIdParser_1 = require("../../utils/objectIdParser");
 /** The success page may ask repeatedly; Stripe is asked about one order at most this often. */
 exports.RECHECK_THROTTLE_MS = 4000;
+/** How long an order from the main (Privé) app is left to that app before the payment check steps in. */
+exports.OTHER_APP_GRACE_MS = 15 * 60 * 1000;
 const toAmountInMinorUnits = (amount) => Math.round(Number(amount) * 100);
 /**
  * Asks Stripe about one pending order and confirms it when it was paid.
@@ -44,7 +46,11 @@ const checkOrderPaymentUseCase = async (order) => {
         const paymentId = typeof session.payment_intent === 'string'
             ? session.payment_intent
             : session.payment_intent?.id || session.id;
-        const outcome = await (0, confirmPaidOrderUseCase_1.confirmPaidOrderUseCase)(order._id, paymentId);
+        // An order from the main (Privé) app is left to that app for a while; only if
+        // it is still unconfirmed after the grace period is it confirmed from here.
+        const outcome = await (0, confirmPaidOrderUseCase_1.confirmPaidOrderUseCase)(order._id, paymentId, {
+            otherAppGraceMs: exports.OTHER_APP_GRACE_MS,
+        });
         if (outcome === 'confirmed') {
             console.log('PAYMENT CHECK: order confirmed by asking Stripe:', String(order._id));
         }
