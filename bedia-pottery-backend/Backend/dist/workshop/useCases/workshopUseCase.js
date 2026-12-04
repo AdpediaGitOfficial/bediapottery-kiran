@@ -21,6 +21,7 @@ const stripe_1 = require("../../config/stripe");
 const workshopBookingMailService_1 = require("../../services/workshopBookingMailService");
 const potteryTrackingUseCase_1 = require("./potteryTrackingUseCase");
 const blockedTimeUseCase_1 = require("../../studio/useCases/blockedTimeUseCase");
+const orderOwner_1 = require("../../utils/orderOwner");
 const mongoose_1 = __importDefault(require("mongoose"));
 const getAllWorkshopsUseCase = async (queryParams) => {
     const { page = '1', search, categoryId } = queryParams;
@@ -480,8 +481,6 @@ const createWorkshopBookingUseCase = async (data) => {
     //}
 };
 exports.createWorkshopBookingUseCase = createWorkshopBookingUseCase;
-/** Booking types sold from the pottery front end rather than the main site. */
-const POTTERY_BOOKING_TYPES = ['gift', 'pottery', 'events'];
 /**
  * Picks the site Stripe should redirect back to after checkout.
  *
@@ -494,7 +493,7 @@ const POTTERY_BOOKING_TYPES = ['gift', 'pottery', 'events'];
  * redirect that Stripe would reject.
  */
 const resolveFrontendUrl = (bookingTypes = []) => {
-    const isPottery = bookingTypes.some((type) => POTTERY_BOOKING_TYPES.includes(type));
+    const isPottery = (0, orderOwner_1.isPotteryOrder)(bookingTypes);
     const baseUrl = isPottery ? process.env.POTTERY_FRONTEND_URL : process.env.FRONTEND_URL;
     // Trailing slashes are easy to leave in a .env and would build "//success".
     return (baseUrl || process.env.FRONTEND_URL)?.replace(/\/+$/, '');

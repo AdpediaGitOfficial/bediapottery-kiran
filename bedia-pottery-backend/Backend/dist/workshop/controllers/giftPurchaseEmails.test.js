@@ -29,6 +29,7 @@ jest.mock('../models/workshopModel', () => ({
 }));
 jest.mock('../repos/workshopRepo', () => ({
     markOrderPaidIfPendingRepo: jest.fn(),
+    getOrderBookingTypesRepo: jest.fn(),
     orderExistsRepo: jest.fn(),
     revertOrderToPendingRepo: jest.fn().mockResolvedValue(undefined),
     updateBookingsPaymentStatusByIds: jest.fn().mockResolvedValue(undefined),
@@ -82,6 +83,8 @@ const run = async (bookings) => {
 };
 beforeEach(() => {
     jest.clearAllMocks();
+    // these orders are from the pottery site, so the pottery app confirms them
+    workshopRepo_1.getOrderBookingTypesRepo.mockResolvedValue({ bookingTypes: ['pottery'], createdAt: new Date() });
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
     process.env.FRONTEND_URL = 'https://bediapottery.ae';
