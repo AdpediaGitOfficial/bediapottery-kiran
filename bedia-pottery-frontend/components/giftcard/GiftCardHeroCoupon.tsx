@@ -434,8 +434,8 @@ const [capacityLoading, setCapacityLoading] = useState(false);
           </div>
 
           <ProductMedia
-            imageUrl="/images/gift/gift-voucher.jpg"
-            mainImageFrameClassName="aspect-[1602/1138] lg:aspect-auto lg:h-full"
+            imageUrl="/images/gift/gift-redeem.jpg"
+            mainImageFrameClassName="aspect-[1145/1374] lg:aspect-auto lg:h-full"
             alt={workshop?.title || "Gift card workshop"}
             images={workshop?.images || staticWorkshopMedia.images}
             videos={
