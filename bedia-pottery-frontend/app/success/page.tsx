@@ -4,7 +4,7 @@ import {
 } from "@/services/order.service";
 import { ClearCartOnSuccess } from "./ClearCartOnSuccess";
 import { BookingLines } from "./BookingLines";
-import { ConfirmPaymentOnSuccess } from "./ConfirmPaymentOnSuccess";
+import { PaymentStatus } from "./PaymentStatus";
 import { FileCheck2, ShoppingBag, Wallet } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -78,32 +78,11 @@ export default async function SuccessPage({ searchParams }: SuccessPageProps) {
         {orderdata && (
           <>
              <ClearCartOnSuccess />
-             <ConfirmPaymentOnSuccess orderId={orderId} />
-            {/* Header / Status */}
-            <div className="flex justify-between items-end mb-8 border-b border-gray-200 pb-7">
-              <span className="text-black font-medium">
-                Your Order
-              </span>
-              <span className="inline-flex items-center gap-2 text-[#0D463D] font-medium">
-                <svg
-                  width="25"
-                  height="25"
-                  viewBox="0 0 33 33"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <rect width="33" height="33" fill="#0D463D" />
-                  <path
-                    d="M11.8145 16.5009L14.9345 19.6209L21.1855 13.3809"
-                    stroke="white"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-                Paid
-              </span>
-            </div>
+            <PaymentStatus
+              orderId={orderId}
+              initialPaid={orderdata.paymentStatus === "paid"}
+              email={firstBooking?.customer?.email || undefined}
+            />
 
             {/* Order Items List */}
             <div className="space-y-8  lg:block hidden">
