@@ -2,8 +2,8 @@
 /**
  * The one-time patch for the main (Privé) app's Stripe webhook. What matters: it
  * edits only the one right spot, refuses when unsure, is harmless run twice, and
- * the guard it adds does what it says — pottery-site orders are skipped before
- * anything is marked paid, Privé orders go on exactly as before.
+ * the check it adds does what it says — payments labelled `app = bediapottery` are
+ * skipped before anything is marked paid, every other payment goes on exactly as before.
  */
 const { addGuard, GUARD_LINES, MARKER, ANCHOR } = require('./apply-prive-guard');
 
@@ -54,51 +54,37 @@ describe('applying the patch', () => {
 
 describe('the guard itself', () => {
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-    const run = async ({ order, bookings }) => {
-        const workshopRepo_1 = {
-            getOrderByIdRepo: jest.fn().mockResolvedValue(order),
-            getBookingsByIdsRepo: jest.fn().mockResolvedValue(bookings),
-        };
+    const run = async (metadata) => {
         const res = { json: jest.fn((body) => body) };
         const markPaid = jest.fn();
         const body = `${GUARD_LINES.join('\n')}\nmarkPaid(); return 'continued';`;
-        const result = await new AsyncFunction('workshopRepo_1', 'orderId', 'res', 'markPaid', 'console', body)(
-            workshopRepo_1,
+        const result = await new AsyncFunction('paymentIntent', 'orderId', 'res', 'markPaid', 'console', body)(
+            { metadata },
             'ord1',
             res,
             markPaid,
             { log: () => undefined },
         );
-        return { result, res, markPaid, workshopRepo_1 };
+        return { result, res, markPaid };
     };
-    const orderWith = (...ids) => ({ items: ids.map((id) => ({ bookingId: id })) });
 
-    it.each(['pottery', 'events', 'gift'])('a %s order is skipped before anything is marked paid', async (type) => {
-        const { result, res, markPaid } = await run({ order: orderWith('b1'), bookings: [{ bookingType: type }] });
+    it('a payment labelled bediapottery is skipped before anything is marked paid', async () => {
+        const { result, res, markPaid } = await run({ orderId: 'ord1', app: 'bediapottery' });
         expect(result).toEqual({ received: true });
         expect(res.json).toHaveBeenCalledWith({ received: true });
         expect(markPaid).not.toHaveBeenCalled();
     });
-    it('a cart mixing a gift with a Privé booking is skipped (the pottery app owns it)', async () => {
-        const { markPaid } = await run({ order: orderWith('b1', 'b2'), bookings: [{ bookingType: 'prive' }, { bookingType: 'gift' }] });
-        expect(markPaid).not.toHaveBeenCalled();
-    });
-    it('a Privé order goes on exactly as before', async () => {
-        const { result, markPaid } = await run({ order: orderWith('b1'), bookings: [{ bookingType: 'prive' }] });
+    it('a payment without the label goes on exactly as before', async () => {
+        const { result, markPaid } = await run({ orderId: 'ord1' });
         expect(result).toBe('continued');
         expect(markPaid).toHaveBeenCalledTimes(1);
     });
-    it('reads booking ids whether or not the order populated them', async () => {
-        const { workshopRepo_1 } = await run({
-            order: { items: [{ bookingId: { _id: 'b1' } }, { bookingId: 'b2' }] },
-            bookings: [{ bookingType: 'prive' }],
-        });
-        expect(workshopRepo_1.getBookingsByIdsRepo).toHaveBeenCalledWith(['b1', 'b2']);
-    });
-    it('an unknown or deleted order goes on as before (the existing code reports it)', async () => {
-        const { result, markPaid, workshopRepo_1 } = await run({ order: null, bookings: [] });
+    it('a payment with another label goes on as before', async () => {
+        const { result } = await run({ orderId: 'ord1', app: 'something-else' });
         expect(result).toBe('continued');
-        expect(markPaid).toHaveBeenCalledTimes(1);
-        expect(workshopRepo_1.getBookingsByIdsRepo).not.toHaveBeenCalled();
+    });
+    it('a payment with no metadata at all goes on as before (nothing throws)', async () => {
+        const { result } = await run(undefined);
+        expect(result).toBe('continued');
     });
 });

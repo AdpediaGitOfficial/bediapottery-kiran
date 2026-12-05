@@ -7,6 +7,7 @@ exports.checkPotteryWorkshopCapacity = exports.confirmGiftRedemption = exports.v
 const express_async_handler_1 = __importDefault(require("express-async-handler"));
 const workshopUseCase_1 = require("../useCases/workshopUseCase");
 const confirmPaidOrderUseCase_1 = require("../useCases/confirmPaidOrderUseCase");
+const orderOwner_1 = require("../../utils/orderOwner");
 const orderPaymentCheckUseCase_1 = require("../useCases/orderPaymentCheckUseCase");
 const stripe_1 = require("../../config/stripe");
 const workshopRepo_1 = require("../repos/workshopRepo");
@@ -166,7 +167,9 @@ const stripeWebhookController = async (req, res) => {
                 console.log('ORDER ID NOT FOUND');
                 return res.json({ received: true });
             }
-            await (0, confirmPaidOrderUseCase_1.confirmPaidOrderUseCase)(orderId, paymentIntent.id);
+            await (0, confirmPaidOrderUseCase_1.confirmPaidOrderUseCase)(orderId, paymentIntent.id, {
+                labelled: (0, orderOwner_1.isLabelledPotteryPayment)(paymentIntent.metadata),
+            });
         }
         return res.json({ received: true });
     }

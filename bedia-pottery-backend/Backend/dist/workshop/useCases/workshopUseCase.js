@@ -518,11 +518,14 @@ const createOrderPaymentSessionUseCase = async (order, bookingTypes = [], option
         // SESSION METADATA
         metadata: {
             orderId: order._id.toString(),
+            app: orderOwner_1.APP_LABEL,
         },
         // IMPORTANT
         payment_intent_data: {
             metadata: {
                 orderId: order._id.toString(),
+                // Tells the main (Privé) app that this payment is not its own.
+                app: orderOwner_1.APP_LABEL,
             },
         },
         success_url: `${frontendUrl}/success?orderId=${order._id.toString()}`,

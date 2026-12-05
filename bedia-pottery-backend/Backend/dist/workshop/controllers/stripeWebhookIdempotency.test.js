@@ -81,6 +81,19 @@ describe('stripeWebhookController — repeated delivery', () => {
         expect(workshopRepo_1.updateBookingsPaymentStatusByIds).toHaveBeenCalledTimes(1);
         expect(mail.sendWorkshopBookingConfirmationMail).toHaveBeenCalledTimes(1);
     });
+    it('hands the Stripe label to the confirmation (labelled payments are always ours)', async () => {
+        stripe_1.stripe.webhooks.constructEvent.mockReturnValue({
+            type: 'payment_intent.succeeded',
+            data: { object: { id: 'pi_1', metadata: { orderId: ORDER_ID, app: 'bediapottery' } } },
+        });
+        // looks like a main-app order by its bookings, but the label says it is ours
+        workshopRepo_1.getOrderBookingTypesRepo.mockResolvedValue({ bookingTypes: ['prive'], createdAt: new Date() });
+        const res = makeRes();
+        await (0, workshopController_1.stripeWebhookController)(req, res);
+        expect(res.statusCode).toBe(200);
+        expect(workshopRepo_1.markOrderPaidIfPendingRepo).toHaveBeenCalledTimes(1);
+        expect(mail.sendWorkshopBookingConfirmationMail).toHaveBeenCalledTimes(1);
+    });
     it('a second delivery of the same payment does nothing and still answers 200', async () => {
         // The order is already paid, so the atomic claim finds nothing to update.
         workshopRepo_1.markOrderPaidIfPendingRepo.mockResolvedValue(null);

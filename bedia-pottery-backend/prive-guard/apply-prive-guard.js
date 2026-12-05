@@ -3,11 +3,12 @@
 /**
  * One-time patch for the MAIN (Privé) app's Stripe webhook.
  *
- * It adds a short guard at the very top of the "payment succeeded" handling:
- * when the paid order was booked on the Bedia Pottery site (gift / pottery /
- * events), the Privé app does nothing with it and answers Stripe "received", so
- * the Bedia Pottery app confirms it and sends the new email. Orders booked on the
- * Privé site are not affected at all.
+ * It adds a short check right after the order id is read, in the "payment
+ * succeeded" handling: when the payment carries the label `app = bediapottery` (put
+ * there by the Bedia Pottery app when the customer starts to pay), the Privé app
+ * does nothing with it and answers Stripe "received", so the Bedia Pottery app
+ * confirms it and sends its own email. Payments without that label, which is every
+ * payment started from the Privé site, are not affected at all.
  *
  * Safe by design:
  *  - it only edits the one file you point it at, and writes a backup first;
@@ -21,23 +22,15 @@
 const fs = require('fs');
 const { execFileSync } = require('child_process');
 
-const MARKER = 'POTTERY-ORDERS-GUARD';
+const MARKER = 'POTTERY-LABEL-GUARD';
 const ANCHOR = '// Single source of truth for the order: updateOrderPaymentStatus returns';
 
 const GUARD_LINES = [
-    `// ${MARKER}: an order booked on the Bedia Pottery site (gift / pottery / events)`,
-    '// is confirmed by the Bedia Pottery app, with its own email. Leave it untouched here:',
-    '// nothing is marked paid and no email is sent from this app.',
-    'const potteryOrderTypes = [\'gift\', \'pottery\', \'events\'];',
-    'const orderForOwnerCheck = await (0, workshopRepo_1.getOrderByIdRepo)(orderId);',
-    'const ownerBookingIds = (orderForOwnerCheck?.items || [])',
-    '    .map((item) => item.bookingId?._id || item.bookingId)',
-    '    .filter(Boolean);',
-    'const ownerBookings = ownerBookingIds.length',
-    '    ? await (0, workshopRepo_1.getBookingsByIdsRepo)(ownerBookingIds)',
-    '    : [];',
-    'if (ownerBookings.some((b) => potteryOrderTypes.includes(b.bookingType))) {',
-    '    console.log(\'POTTERY ORDER, confirmed by the Bedia Pottery app, skipping:\', orderId);',
+    `// ${MARKER}: a payment started from the Bedia Pottery site carries the label`,
+    '// app = bediapottery in Stripe. The Bedia Pottery app confirms it, with its own email,',
+    '// so leave it untouched here: nothing is marked paid and no email is sent from this app.',
+    'if (paymentIntent.metadata?.app === \'bediapottery\') {',
+    '    console.log(\'BEDIA POTTERY PAYMENT, confirmed by the Bedia Pottery app, skipping:\', orderId);',
     '    return res.json({ received: true });',
     '}',
 ];

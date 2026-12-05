@@ -107,14 +107,15 @@ const sendGiftVoucherEmails = async (giftBookings) => {
  * Confirms a paid order. Resolves to 'confirmed', or to 'already-processed' when
  * the order was already marked paid (a repeated webhook, or the payment check
  * arriving second), or to 'other-app' when the order belongs to the main (Privé)
- * app and is left alone. Throws when the order does not exist.
+ * app and is left alone (unless the payment carries the Bedia Pottery label in
+ * Stripe, `labelled`, which makes it ours). Throws when the order does not exist.
  *
  * A failure before the bookings are confirmed hands the order back to pending and
  * rethrows, so the next attempt — Stripe's retry or the next payment check — runs
  * the whole job again. A failure after that point (the emails) is only logged:
  * the payment is fully recorded, and running it again would repeat what worked.
  */
-const confirmPaidOrderUseCase = async (orderId, paymentId, { otherAppGraceMs = Infinity, now = Date.now() } = {}) => {
+const confirmPaidOrderUseCase = async (orderId, paymentId, { otherAppGraceMs = Infinity, now = Date.now(), labelled = false } = {}) => {
     // Set once this call has marked the order paid, so a failure before the
     // bookings are updated can hand the order back for a retry.
     let claimedOrderId = null;
@@ -124,7 +125,8 @@ const confirmPaidOrderUseCase = async (orderId, paymentId, { otherAppGraceMs = I
         // email: leave it completely untouched here (nothing is marked paid). The
         // payment check passes a grace period, after which an order the main app has
         // still not confirmed (its webhook never arrived) is confirmed here anyway.
-        const owner = await (0, workshopRepo_1.getOrderBookingTypesRepo)(orderId);
+        // A payment labelled as a Bedia Pottery payment in Stripe is always ours.
+        const owner = labelled ? null : await (0, workshopRepo_1.getOrderBookingTypesRepo)(orderId);
         if (owner && !(0, orderOwner_1.isPotteryOrder)(owner.bookingTypes)) {
             // No creation time means the age is unknown: treat it as recent.
             const ageMs = owner.createdAt ? now - new Date(owner.createdAt).getTime() : NaN;

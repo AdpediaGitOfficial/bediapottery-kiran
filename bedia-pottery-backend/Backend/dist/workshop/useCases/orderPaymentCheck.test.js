@@ -59,12 +59,17 @@ describe('checking one order with Stripe', () => {
         await expect(check.checkOrderPaymentUseCase(order())).resolves.toBe('confirmed');
         expect(retrieve).toHaveBeenCalledWith('cs_test_1');
         expect(confirmPaidOrderUseCase_1.confirmPaidOrderUseCase).toHaveBeenCalledTimes(1);
-        expect(confirmPaidOrderUseCase_1.confirmPaidOrderUseCase).toHaveBeenCalledWith(ORDER_ID, 'pi_1', { otherAppGraceMs: check.OTHER_APP_GRACE_MS });
+        expect(confirmPaidOrderUseCase_1.confirmPaidOrderUseCase).toHaveBeenCalledWith(ORDER_ID, 'pi_1', { otherAppGraceMs: check.OTHER_APP_GRACE_MS, labelled: false });
+    });
+    it('a payment page with the Bedia Pottery label is confirmed as our own', async () => {
+        retrieve.mockResolvedValue(session({ metadata: { orderId: ORDER_ID, app: 'bediapottery' } }));
+        await check.checkOrderPaymentUseCase(order());
+        expect(confirmPaidOrderUseCase_1.confirmPaidOrderUseCase).toHaveBeenCalledWith(ORDER_ID, 'pi_1', { otherAppGraceMs: check.OTHER_APP_GRACE_MS, labelled: true });
     });
     it('reads the payment id when Stripe sends the payment as an object', async () => {
         retrieve.mockResolvedValue(session({ payment_intent: { id: 'pi_obj' } }));
         await check.checkOrderPaymentUseCase(order());
-        expect(confirmPaidOrderUseCase_1.confirmPaidOrderUseCase).toHaveBeenCalledWith(ORDER_ID, 'pi_obj', { otherAppGraceMs: check.OTHER_APP_GRACE_MS });
+        expect(confirmPaidOrderUseCase_1.confirmPaidOrderUseCase).toHaveBeenCalledWith(ORDER_ID, 'pi_obj', { otherAppGraceMs: check.OTHER_APP_GRACE_MS, labelled: false });
     });
     it('an order the webhook already confirmed is reported as already processed', async () => {
         retrieve.mockResolvedValue(session());
@@ -133,7 +138,7 @@ describe('the scheduled round', () => {
         const summary = await check.runPaymentCheckPass({ now: NOW });
         expect(summary).toEqual({ scanned: 3, confirmed: 1, expired: 1, errors: 0 });
         expect(confirmPaidOrderUseCase_1.confirmPaidOrderUseCase).toHaveBeenCalledTimes(1);
-        expect(confirmPaidOrderUseCase_1.confirmPaidOrderUseCase).toHaveBeenCalledWith('a', 'pi_a', { otherAppGraceMs: check.OTHER_APP_GRACE_MS });
+        expect(confirmPaidOrderUseCase_1.confirmPaidOrderUseCase).toHaveBeenCalledWith('a', 'pi_a', { otherAppGraceMs: check.OTHER_APP_GRACE_MS, labelled: false });
     });
     it('one order that cannot be checked does not stop the others', async () => {
         workshopRepo_1.findOrdersAwaitingPaymentCheckRepo.mockResolvedValue([
@@ -147,7 +152,7 @@ describe('the scheduled round', () => {
         });
         const summary = await check.runPaymentCheckPass({ now: NOW });
         expect(summary).toEqual({ scanned: 2, confirmed: 1, expired: 0, errors: 1 });
-        expect(confirmPaidOrderUseCase_1.confirmPaidOrderUseCase).toHaveBeenCalledWith('b', 'pi_b', { otherAppGraceMs: check.OTHER_APP_GRACE_MS });
+        expect(confirmPaidOrderUseCase_1.confirmPaidOrderUseCase).toHaveBeenCalledWith('b', 'pi_b', { otherAppGraceMs: check.OTHER_APP_GRACE_MS, labelled: false });
         // one summary line for the round, not one per failing order
         expect(console.error).toHaveBeenCalledTimes(1);
     });

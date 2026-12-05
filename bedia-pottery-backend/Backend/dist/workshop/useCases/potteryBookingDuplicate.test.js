@@ -162,6 +162,14 @@ describe('potteryBookingUseCase — duplicate submits', () => {
         const params = stripe_1.stripe.checkout.sessions.create.mock.calls[0][0];
         expect(params.expires_at).toBe(Math.floor(mockStore.orders[0].holdExpiresAt.getTime() / 1000));
     });
+    it('labels the Stripe payment as Bedia Pottery, so the main app leaves it alone', async () => {
+        await (0, workshopUseCase_1.potteryBookingUseCase)(request());
+        const params = stripe_1.stripe.checkout.sessions.create.mock.calls[0][0];
+        const orderId = String(mockStore.orders[0]._id);
+        // on the payment page (read by the payment check) and on the payment itself (sent in the webhook)
+        expect(params.metadata).toEqual({ orderId, app: 'bediapottery' });
+        expect(params.payment_intent_data.metadata).toEqual({ orderId, app: 'bediapottery' });
+    });
     it('submitting the same cart twice returns the first checkout and writes nothing new', async () => {
         const first = await (0, workshopUseCase_1.potteryBookingUseCase)(request());
         const second = await (0, workshopUseCase_1.potteryBookingUseCase)(request());

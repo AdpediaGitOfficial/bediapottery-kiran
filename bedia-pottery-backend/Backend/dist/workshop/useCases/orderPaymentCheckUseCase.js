@@ -17,6 +17,7 @@ const stripe_1 = require("../../config/stripe");
 const workshopRepo_1 = require("../repos/workshopRepo");
 const confirmPaidOrderUseCase_1 = require("./confirmPaidOrderUseCase");
 const objectIdParser_1 = require("../../utils/objectIdParser");
+const orderOwner_1 = require("../../utils/orderOwner");
 /** The success page may ask repeatedly; Stripe is asked about one order at most this often. */
 exports.RECHECK_THROTTLE_MS = 4000;
 /** How long an order from the main (Privé) app is left to that app before the payment check steps in. */
@@ -50,6 +51,7 @@ const checkOrderPaymentUseCase = async (order) => {
         // it is still unconfirmed after the grace period is it confirmed from here.
         const outcome = await (0, confirmPaidOrderUseCase_1.confirmPaidOrderUseCase)(order._id, paymentId, {
             otherAppGraceMs: exports.OTHER_APP_GRACE_MS,
+            labelled: (0, orderOwner_1.isLabelledPotteryPayment)(session.metadata),
         });
         if (outcome === 'confirmed') {
             console.log('PAYMENT CHECK: order confirmed by asking Stripe:', String(order._id));

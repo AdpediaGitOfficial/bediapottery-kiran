@@ -123,6 +123,32 @@ describe('a main-app (Privé) order', () => {
         expect(workshopRepo_1.markOrderPaidIfPendingRepo).not.toHaveBeenCalled();
     });
 });
+describe('a payment labelled as Bedia Pottery in Stripe', () => {
+    it('is ours even when its bookings look like main-app ones, and is confirmed at once', async () => {
+        arrange(['prive'], minutesAgo(1));
+        await expect(confirmPaidOrderUseCase(ORDER_ID, 'pi_1', { labelled: true })).resolves.toBe('confirmed');
+        expect(workshopRepo_1.markOrderPaidIfPendingRepo).toHaveBeenCalledTimes(1);
+        expect(mail.sendPriveBookingConfirmationMail).toHaveBeenCalledTimes(1);
+    });
+    it('a payment without the label is judged by its bookings, as before', async () => {
+        arrange(['prive'], minutesAgo(1));
+        await expect(confirmPaidOrderUseCase(ORDER_ID, 'pi_1', { labelled: false })).resolves.toBe('other-app');
+        expect(workshopRepo_1.markOrderPaidIfPendingRepo).not.toHaveBeenCalled();
+    });
+});
+describe('the label', () => {
+    const { isLabelledPotteryPayment, APP_LABEL } = require("../../utils/orderOwner");
+    it('is bediapottery', () => {
+        expect(APP_LABEL).toBe('bediapottery');
+    });
+    it('is recognised on payment metadata, and only that exact value', () => {
+        expect(isLabelledPotteryPayment({ orderId: 'x', app: 'bediapottery' })).toBe(true);
+        expect(isLabelledPotteryPayment({ orderId: 'x' })).toBe(false);
+        expect(isLabelledPotteryPayment({ app: 'bediaprive' })).toBe(false);
+        expect(isLabelledPotteryPayment(undefined)).toBe(false);
+        expect(isLabelledPotteryPayment(null)).toBe(false);
+    });
+});
 describe('an order that does not exist', () => {
     it('still reports a missing order as an error', async () => {
         workshopRepo_1.getOrderBookingTypesRepo.mockResolvedValue(null);
