@@ -12,6 +12,7 @@ const httpStatus_1 = require("../../common/httpStatus");
 const workshopBookingModel_1 = __importDefault(require("../models/workshopBookingModel"));
 const workshopOrders_1 = __importDefault(require("../models/workshopOrders"));
 const mongoose_1 = __importDefault(require("mongoose"));
+const bookingSearch_1 = require("../../utils/bookingSearch");
 const cartModel_1 = __importDefault(require("../models/cartModel"));
 const slotOverlap_1 = require("../../utils/slotOverlap");
 const slotCapacity_1 = require("../../utils/slotCapacity");
@@ -929,12 +930,9 @@ const updateOrderItemsSlotTimes = async (orderId, updates) => {
 exports.updateOrderItemsSlotTimes = updateOrderItemsSlotTimes;
 const getAllWorkshopBookings = async (filters, limit, page) => {
     const query = { isDeleted: false };
-    if (filters.search) {
-        query.$or = [
-            { bookingNumber: { $regex: filters.search, $options: 'i' } },
-            { 'customer.firstName': { $regex: filters.search, $options: 'i' } },
-            { 'customer.lastName': { $regex: filters.search, $options: 'i' } },
-        ];
+    const searchClause = (0, bookingSearch_1.buildBookingSearchClause)(filters.search);
+    if (searchClause) {
+        query.$and = searchClause.$and;
     }
     if (filters.bookingStatus && filters.bookingStatus !== 'All') {
         query.bookingStatus = filters.bookingStatus;
@@ -1249,12 +1247,9 @@ const buildDeletableBookingsQuery = (filters) => {
         // active when the rows were picked must not narrow it any further.
         return query;
     }
-    if (filters.search) {
-        query.$or = [
-            { bookingNumber: { $regex: filters.search, $options: 'i' } },
-            { 'customer.firstName': { $regex: filters.search, $options: 'i' } },
-            { 'customer.lastName': { $regex: filters.search, $options: 'i' } },
-        ];
+    const searchClause = (0, bookingSearch_1.buildBookingSearchClause)(filters.search);
+    if (searchClause) {
+        query.$and = searchClause.$and;
     }
     if (filters.bookingStatus && filters.bookingStatus !== 'All') {
         query.bookingStatus = filters.bookingStatus;
