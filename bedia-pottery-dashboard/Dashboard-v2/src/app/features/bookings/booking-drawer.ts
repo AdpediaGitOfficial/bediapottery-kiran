@@ -53,7 +53,7 @@ interface Footer { why: string; actions: FooterAction[] }
               @if (b.paymentStatus !== 'paid') { <app-badge [tone]="tone(PAYMENT_TONE, b.paymentStatus)">{{ paymentLabel(b.paymentStatus) }}</app-badge> }
               @if (clayCategory(); as c) { <app-badge tone="info">{{ c === 'ceramic' ? 'Ceramic' : 'Terracotta' }}</app-badge> }
               @if (b.bookingType && b.bookingType !== 'normal' && b.bookingType !== 'pottery') { <app-badge tone="brand">{{ b.bookingType | titlecase }}</app-badge> }
-              @if (b.giftStatus) { <app-badge [tone]="tone(GIFT_TONE, b.giftStatus)">Gift {{ b.giftStatus }}</app-badge> }
+              @if (b.bookingType === 'gift' && b.giftStatus) { <app-badge [tone]="tone(GIFT_TONE, b.giftStatus)">Gift {{ b.giftStatus }}</app-badge> }
               <span class="mut">Created {{ b.createdAt | date: 'd MMM y, h:mm a' }}</span>
             </div>
           }

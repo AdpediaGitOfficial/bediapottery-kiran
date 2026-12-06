@@ -52,6 +52,7 @@ export function groupByDay(rows: Booking[]): { key: string; rows: Booking[] }[] 
     .map(([key, list]) => ({ key, rows: [...list].sort((x, y) => minutesOfDay(x.startTime) - minutesOfDay(y.startTime)) }));
 }
 
+/* Every booking carries giftStatus ('pending' by default in the database), so only a booking of type gift may show the Gift badge. */
 /**
  * The bookings table shared by Bookings (paid) and Unpaid & failed. It only presents: filtering, paging and the
  * drawer belong to the screen that uses it. `mode` swaps the two columns that differ (Status/Pottery vs Payment/Created).
@@ -79,7 +80,7 @@ export function groupByDay(rows: Booking[]): { key: string; rows: Booking[] }[] 
                   <div class="num">
                     <span class="no">{{ b.bookingNumber }}</span>
                     @if (b.bookingType && b.bookingType !== 'normal' && b.bookingType !== 'pottery') { <app-badge [tone]="typeTone(b.bookingType)">{{ b.bookingType | titlecase }}</app-badge> }
-                    @if (b.giftStatus) { <app-badge [tone]="giftTone(b.giftStatus)">Gift {{ b.giftStatus }}</app-badge> }
+                    @if (b.bookingType === 'gift' && b.giftStatus) { <app-badge [tone]="giftTone(b.giftStatus)">Gift {{ b.giftStatus }}</app-badge> }
                   </div>
                   @if (mode() === 'paid') { <div class="l2 hide-compact">{{ b.createdAt | date: 'd MMM, h:mm a' }}</div> }
                 </td>
