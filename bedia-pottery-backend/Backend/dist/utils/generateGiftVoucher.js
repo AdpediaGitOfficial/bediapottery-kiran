@@ -8,6 +8,7 @@ const fs_1 = __importDefault(require("fs"));
 const path_1 = __importDefault(require("path"));
 const pdf_lib_1 = require("pdf-lib");
 const fontkit_1 = __importDefault(require("@pdf-lib/fontkit"));
+const voucherMessageText_1 = require("./voucherMessageText");
 // ─── helpers ──────────────────────────────────────────────────────────────────
 // Visual coordinates use origin = BOTTOM-LEFT of the displayed page.
 // These helpers convert visual → native PDF space for any page rotation.
@@ -129,6 +130,150 @@ async function finishVoucher(pdfDoc, hasMessage) {
     fs_1.default.writeFileSync(outputPath, pdfBytes);
     return { fileName, outputPath, hasMessage, pageCount: pdfDoc.getPageCount() };
 }
+// ─── the message page ─────────────────────────────────────────────────────────
+// The first page of a voucher carries the buyer's message. Its artwork ships as
+// its own one-page file, assets/voucher/gift-message-page.pdf (a copy in
+// uploads/templates/ wins), and is put in front of the template's other pages. So
+// the message page can be redesigned without touching the rest, and it works with
+// either template size. The message is centred, in black, in the free area of the
+// box under the ribbon. If the artwork file is missing, the template's own first
+// page is used and the message is centred in its card instead.
+const MESSAGE_PAGE = { width: 419.52756, height: 297.6378 }; // the artwork's page, in pt
+const MESSAGE_AREA = {
+    centerFromTop: 148, // the box under the ribbon spans about 108–188 pt from the top
+    maxWidth: 300,
+    maxHeight: 80,
+    size: 10.2,
+};
+const MESSAGE_LINE_PITCH = 1.65; // line spacing, as a multiple of the font size
+const MESSAGE_MIN_SIZE = 6.5;
+/**
+ * The fonts for the message: Poppins for English (Alata if Poppins is missing) and
+ * Noto Sans Arabic for Arabic. `canDraw(font, char)` tells whether a font has a
+ * character, so one neither font has is left out instead of printed as a box.
+ */
+async function embedMessageFonts(pdfDoc) {
+    const read = (name) => {
+        const file = voucherAssetPath(`fonts/${name}`, `fonts/${name}`);
+        return fs_1.default.existsSync(file) ? new Uint8Array(fs_1.default.readFileSync(file)) : null;
+    };
+    const latinBytes = read('Poppins-Regular.ttf') || read('Alata-Regular.ttf');
+    const latin = await pdfDoc.embedFont(latinBytes, { subset: true });
+    const arabicBytes = read('NotoSansArabic-Regular.ttf');
+    if (!arabicBytes) {
+        console.warn('NotoSansArabic-Regular.ttf not found in uploads/fonts or assets/voucher/fonts; Arabic text cannot be printed on the voucher.');
+    }
+    const arabic = arabicBytes ? await pdfDoc.embedFont(arabicBytes, { subset: true }) : null;
+    const characters = {
+        latin: new Set(latin.getCharacterSet()),
+        arabic: new Set(arabic ? arabic.getCharacterSet() : []),
+    };
+    return {
+        fonts: { latin, arabic: arabic || latin },
+        canDraw: (font, char) => characters[font].has(char.codePointAt(0)),
+    };
+}
+/**
+ * Breaks the message into lines that fit `maxWidth` and, if it is too tall for
+ * `maxHeight`, makes the text smaller (down to MESSAGE_MIN_SIZE). A message of many
+ * short lines that is still too tall is run together as one paragraph, which always
+ * fits (250 characters at most). Each line remembers which way its paragraph reads.
+ */
+function layoutMessage(message, { fonts, canDraw }, { maxWidth, maxHeight, size: startSize }) {
+    const attempt = (text) => {
+        const paragraphs = text.split('\n').map((paragraph) => ({
+            paragraph,
+            rtl: (0, voucherMessageText_1.paragraphIsRtl)(paragraph),
+        }));
+        let size = startSize;
+        for (;;) {
+            const lines = [];
+            for (const { paragraph, rtl } of paragraphs) {
+                const measure = {
+                    widthOfTextAtSize: (value, fontSize) => (0, voucherMessageText_1.lineWidth)((0, voucherMessageText_1.toRuns)(value, rtl, canDraw), fonts, fontSize),
+                };
+                for (const line of wrapText(paragraph, measure, size, maxWidth)) {
+                    lines.push({ text: line, rtl });
+                }
+            }
+            const pitch = size * MESSAGE_LINE_PITCH;
+            const height = (lines.length - 1) * pitch + size;
+            if (height <= maxHeight || size <= MESSAGE_MIN_SIZE) {
+                return { size, pitch, lines, height };
+            }
+            size -= 0.25;
+        }
+    };
+    let layout = attempt(message);
+    if (layout.height > maxHeight) {
+        layout = attempt(message.replace(/\s*\n\s*/g, ' '));
+    }
+    return layout;
+}
+/** Draws the laid-out lines, each centred on `centerX`, the block centred on `centerY`. */
+function drawMessageLines(page, layout, { fonts, canDraw, centerX, centerY, scale }) {
+    const size = layout.size * scale;
+    const pitch = layout.pitch * scale;
+    const color = (0, pdf_lib_1.rgb)(0, 0, 0);
+    // The middle of the block sits on centerY (the centre of a line is about a third of its size above its baseline).
+    let baseline = centerY + ((layout.lines.length - 1) * pitch) / 2 - size * 0.33;
+    for (const line of layout.lines) {
+        const runs = (0, voucherMessageText_1.visualRuns)((0, voucherMessageText_1.toRuns)(line.text, line.rtl, canDraw), line.rtl);
+        const widths = runs.map((run) => fonts[run.font].widthOfTextAtSize(run.draw, size));
+        let x = centerX - widths.reduce((sum, width) => sum + width, 0) / 2;
+        runs.forEach((run, index) => {
+            page.drawText(run.draw, { x, y: baseline, size, font: fonts[run.font], color });
+            x += widths[index];
+        });
+        baseline -= pitch;
+    }
+}
+/**
+ * Makes the voucher's first page: the message page artwork with the message
+ * centred on it. `fallbackArea` says where to centre the message on the
+ * template's own first page when the artwork file is missing.
+ */
+async function addMessagePage(pdfDoc, message, fallbackArea) {
+    const first = pdfDoc.getPage(0);
+    const { width: pageWidth, height: pageHeight } = first.getSize();
+    const text = await embedMessageFonts(pdfDoc);
+    const artworkFile = voucherAssetPath('templates/gift-message-page.pdf', 'gift-message-page.pdf');
+    // A missing or unreadable artwork file must never stop a voucher being made.
+    let artwork = null;
+    if (!fs_1.default.existsSync(artworkFile)) {
+        console.warn('gift-message-page.pdf not found in uploads/templates or assets/voucher; the message is printed on the template\'s own first page.');
+    }
+    else {
+        try {
+            [artwork] = await pdfDoc.embedPdf(new Uint8Array(fs_1.default.readFileSync(artworkFile)));
+        }
+        catch (error) {
+            console.warn(`gift-message-page.pdf could not be used (${error.message}); the message is printed on the template's own first page.`);
+        }
+    }
+    if (!artwork) {
+        drawMessageLines(first, layoutMessage(message, text, fallbackArea), {
+            ...text,
+            centerX: pageWidth / 2,
+            centerY: fallbackArea.centerY,
+            scale: 1,
+        });
+        return;
+    }
+    // The artwork is drawn to fill the page whatever the template's size.
+    const scale = pageWidth / MESSAGE_PAGE.width;
+    const drawnHeight = MESSAGE_PAGE.height * scale;
+    const offsetY = (pageHeight - drawnHeight) / 2;
+    const page = pdfDoc.insertPage(0, [pageWidth, pageHeight]);
+    page.drawPage(artwork, { x: 0, y: offsetY, width: pageWidth, height: drawnHeight });
+    pdfDoc.removePage(1); // the template's own, empty first page
+    drawMessageLines(page, layoutMessage(message, text, MESSAGE_AREA), {
+        ...text,
+        centerX: pageWidth / 2,
+        centerY: offsetY + (MESSAGE_PAGE.height - MESSAGE_AREA.centerFromTop) * scale,
+        scale,
+    });
+}
 // ─── compact template (419 × 298 pt) ──────────────────────────────────────────
 // The newer voucher artwork is the same three pages at about half the size,
 // with the clay type, guests, validity and code laid out in a box on page 2.
@@ -199,43 +344,17 @@ async function drawCompactVoucher(pdfDoc, pages, { personalMessage, guests, audi
     const origin1 = originOf(page1);
     const origin2 = originOf(page2);
     const { font, fontBold } = await embedCompactFonts(pdfDoc);
-    // ── PAGE 1 — personal message, inside the bordered card (x 30–387, y 47–227) ──
+    // ── PAGE 1 — personal message: the message page artwork, text centred ───────
     const message = normalizeVoucherMessage(personalMessage);
     const hasMessage = message.length > 0;
     if (hasMessage) {
-        const MSG_MAX_WIDTH = 300;
-        const MSG_MAX_HEIGHT = 150;
-        const MSG_CENTER_Y = 137; // vertical centre of the card
-        const MSG_LEFT_X = (page1.getSize().width - MSG_MAX_WIDTH) / 2;
-        // 11 pt, shrunk to 6.5 pt if too tall; if still too tall, many short lines
-        // are run together as one paragraph, which always fits (250 characters).
-        const fit = (text) => {
-            let size = 11;
-            for (;;) {
-                const gap = Math.round(size * 0.55);
-                const lines = wrapText(text, font, size, MSG_MAX_WIDTH);
-                const height = lines.length * size + (lines.length - 1) * gap;
-                if (height <= MSG_MAX_HEIGHT || size <= 6.5) {
-                    return { size, gap, lines, height };
-                }
-                size -= 0.5;
-            }
-        };
-        let layout = fit(message);
-        if (layout.height > MSG_MAX_HEIGHT) {
-            layout = fit(message.replace(/\s*\n\s*/g, ' '));
-        }
-        let lineY = MSG_CENTER_Y + layout.height / 2 - layout.size;
-        for (const line of layout.lines) {
-            page1.drawText(line, {
-                x: MSG_LEFT_X + origin1.x,
-                y: lineY + origin1.y,
-                size: layout.size,
-                font,
-                color: BRAND_BROWN,
-            });
-            lineY -= layout.size + layout.gap;
-        }
+        await addMessagePage(pdfDoc, message, {
+            // Used only if the message page artwork is missing: the template's own card.
+            centerY: 137 + origin1.y,
+            maxWidth: 300,
+            maxHeight: 150,
+            size: 11,
+        });
     }
     // ── PAGE 2 — the four values that follow the template's labels ──────────────
     const FIELD_RIGHT_EDGE = 380; // inside the info box (right edge ≈ 388)
@@ -314,57 +433,31 @@ const generateGiftVoucher = async ({ personalMessage, guests, giftFor, giftValid
         });
         return finishVoucher(pdfDoc, compactHasMessage);
     }
-    const page1 = pages[0];
     const page2 = pages[1];
     // Alata — the display font used by the template artwork. Alata ships only a
     // Regular weight, so it backs both the regular and "bold" text runs.
     const alataBytes = new Uint8Array(fs_1.default.readFileSync(voucherAssetPath('fonts/Alata-Regular.ttf', 'fonts/Alata-Regular.ttf')));
     const font = await pdfDoc.embedFont(alataBytes, { subset: true });
     const fontBold = font;
-    const { width: pw1, height: ph1 } = page1.getSize();
     const { width: pw2, height: ph2 } = page2.getSize();
-    const angle1 = page1.getRotation().angle;
     const angle2 = page2.getRotation().angle;
     // Template pages are 874 × 621 pt (no rotation).
     // All coordinates are PDF pts measured from the bottom-left corner.
     // ── PAGE 1 — personal message ───────────────────────────────────────────────
-    // The message is vertically centred within the bordered card, left-aligned
-    // horizontally, and wraps line by line.
-    // Page 1 of the template is an empty message card. It is only part of the
-    // voucher when the buyer wrote a message; without one, that page is removed
-    // below and the voucher starts at the "Gift Voucher" page.
+    // The message page artwork with the message centred on it. Page 1 of the
+    // template is an empty message card; it is only part of the voucher when the
+    // buyer wrote a message. Without one, that page is removed below and the
+    // voucher starts at the "Gift Voucher" page.
     const message = normalizeVoucherMessage(personalMessage);
     const hasMessage = message.length > 0;
     if (hasMessage) {
-        const MSG_CENTER_Y = 300; // vertical centre of the card
-        const MSG_MAX_WIDTH = 640;
-        const MSG_MAX_HEIGHT = 300; // the card's usable height
-        const MSG_LEFT_X = (pw1 - MSG_MAX_WIDTH) / 2; // left edge of the text block
-        // 18 pt, shrunk a point at a time (to 10 pt) if the message is too tall for
-        // the card. A message of many short lines that is still too tall at 10 pt
-        // is run together as one paragraph, which always fits (250 characters at most).
-        const fit = (text) => {
-            let size = 18;
-            for (;;) {
-                const gap = Math.round(size * 0.55);
-                const lines = wrapText(text, font, size, MSG_MAX_WIDTH);
-                const height = lines.length * size + (lines.length - 1) * gap;
-                if (height <= MSG_MAX_HEIGHT || size <= 10) {
-                    return { size, gap, lines, height };
-                }
-                size -= 1;
-            }
-        };
-        let layout = fit(message);
-        if (layout.height > MSG_MAX_HEIGHT) {
-            layout = fit(message.replace(/\s*\n\s*/g, ' '));
-        }
-        const { size: msgFontSize, gap: msgLineGap, lines: msgLines, height: totalMsgH } = layout;
-        let msgVY = MSG_CENTER_Y + totalMsgH / 2 - msgFontSize;
-        for (const line of msgLines) {
-            placeText(page1, line, MSG_LEFT_X, msgVY, { size: msgFontSize, font, color: (0, pdf_lib_1.rgb)(0.1, 0.1, 0.1) }, angle1, pw1, ph1);
-            msgVY -= msgFontSize + msgLineGap;
-        }
+        await addMessagePage(pdfDoc, message, {
+            // Used only if the message page artwork is missing: the template's own card.
+            centerY: 300,
+            maxWidth: 640,
+            maxHeight: 300,
+            size: 18,
+        });
     }
     // ── PAGE 2 — clay type, voucher code, banner ────────────────────────────────
     const VOUCHER_CENTER_X = 639; // matches the "Gift Voucher" heading centre

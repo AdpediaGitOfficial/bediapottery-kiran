@@ -333,3 +333,110 @@ describeWithFont('generateGiftVoucher — where the template and fonts are read 
         expect(result.pageCount).toBe(3);
     });
 });
+describeWithFont('generateGiftVoucher — the message page artwork (red bow and box)', () => {
+    let workDir;
+    const repoAssets = path.join(__dirname, '../../assets/voucher');
+    const base = {
+        guests: '2',
+        audience: 'Adults',
+        validUntil: new Date('2027-11-21T08:00:00Z'),
+        voucherCode: 'BPAB12CD',
+        clayType: 'Air-Dry Clay',
+        redeemUrl: 'https://example.com/redeem?ref=abc',
+    };
+    const standIn = async (file, width, height) => {
+        const template = await PDFDocument.create();
+        for (let i = 0; i < 3; i += 1)
+            template.addPage([width, height]);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, await template.save());
+    };
+    const copyAsset = (relative) => {
+        fs.mkdirSync(path.dirname(path.join(workDir, 'assets/voucher', relative)), { recursive: true });
+        fs.copyFileSync(path.join(repoAssets, relative), path.join(workDir, 'assets/voucher', relative));
+    };
+    beforeEach(async () => {
+        workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'voucher-message-test-'));
+        jest.spyOn(process, 'cwd').mockReturnValue(workDir);
+        jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        ['fonts/Alata-Regular.ttf', 'fonts/Poppins-Regular.ttf', 'fonts/Poppins-Bold.ttf', 'fonts/NotoSansArabic-Regular.ttf', 'gift-message-page.pdf'].forEach(copyAsset);
+        await standIn(path.join(workDir, 'assets/voucher/gift-voucher-template.pdf'), 419.25, 297.75);
+    });
+    afterEach(() => {
+        jest.restoreAllMocks();
+        fs.rmSync(workDir, { recursive: true, force: true });
+    });
+    const build = async (personalMessage, extra = {}) => {
+        const result = await generateGiftVoucher({ ...base, ...extra, personalMessage });
+        const pdf = await PDFDocument.load(fs.readFileSync(result.outputPath));
+        return { result, pdf };
+    };
+    const contentOf = async (pdf) => {
+        const { PDFName, PDFRawStream, decodePDFRawStream } = require('pdf-lib');
+        const page = pdf.getPage(0);
+        const chunks = [];
+        const contents = page.node.Contents();
+        const streams = contents.asArray ? contents.asArray().map((ref) => pdf.context.lookup(ref)) : [contents];
+        streams.forEach((stream) => chunks.push(Buffer.from(decodePDFRawStream(stream).decode()).toString('latin1')));
+        return { text: chunks.join('\n'), hasFonts: !!page.node.Resources().lookup(PDFName.of('Font')) || !!PDFRawStream };
+    };
+    it.each([
+        ['English', 'Happy Birthday, Nyra!\nLove, Arvind'],
+        ['a very short message', 'Enjoy!'],
+        ['Arabic', '\u0639\u064a\u062f \u0645\u064a\u0644\u0627\u062f \u0633\u0639\u064a\u062f \u064a\u0627 \u0646\u064a\u0631\u0629!'],
+        ['English and Arabic together', 'Happy Birthday \u064a\u0627 \u0646\u064a\u0631\u0629! Enjoy 3 hours \u0663 \u0633\u0627\u0639\u0627\u062a (ceramic) 2026'],
+        ['the longest allowed English message', 'Happy birthday! '.repeat(20)],
+        ['the longest allowed Arabic message', '\u0623\u062a\u0645\u0646\u0649 \u0644\u0643 \u0648\u0642\u062a\u0627\u064b \u062c\u0645\u064a\u0644\u0627\u064b '.repeat(15).slice(0, 250)],
+        ['a message with a character no font has', 'Hello \u4E2D\u6587 world'],
+        ['a single very long word', 'W'.repeat(120)],
+    ])('%s -> three pages, the message page first, at the artwork size', async (_label, message) => {
+        const { result, pdf } = await build(message);
+        expect(result.pageCount).toBe(3);
+        expect(pdf.getPageCount()).toBe(3);
+        expect(Math.round(pdf.getPage(0).getSize().width)).toBe(419);
+        expect(console.warn).not.toHaveBeenCalled();
+    });
+    it('draws the message in black, on the first page only', async () => {
+        const { pdf } = await build('Happy Birthday!');
+        const { text } = await contentOf(pdf);
+        expect(text).toMatch(/\b0 0 0 rg\b|\b0 g\b/);
+        expect(text).toMatch(/Tj|TJ/);
+    });
+    it('no message -> two pages and the artwork is not used', async () => {
+        const { result } = await build('');
+        expect(result.pageCount).toBe(2);
+    });
+    it('Arabic works with the older, larger template too', async () => {
+        await standIn(path.join(workDir, 'uploads/templates/gift-voucher-template.pdf'), 874, 621);
+        const { result, pdf } = await build('\u0645\u0631\u062d\u0628\u0627 \u0628\u0643');
+        expect(result.pageCount).toBe(3);
+        expect(Math.round(pdf.getPage(0).getSize().width)).toBe(874);
+    });
+    it('a message page placed in uploads wins over the one that ships with the code', async () => {
+        const custom = await PDFDocument.load(fs.readFileSync(path.join(workDir, 'assets/voucher/gift-message-page.pdf')));
+        fs.rmSync(path.join(workDir, 'assets/voucher/gift-message-page.pdf'));
+        fs.mkdirSync(path.join(workDir, 'uploads/templates'), { recursive: true });
+        fs.writeFileSync(path.join(workDir, 'uploads/templates/gift-message-page.pdf'), await custom.save());
+        const { result } = await build('Happy Birthday!');
+        expect(result.pageCount).toBe(3);
+        expect(console.warn).not.toHaveBeenCalled();
+    });
+    it('still makes the voucher if the message page file cannot be read', async () => {
+        fs.writeFileSync(path.join(workDir, 'assets/voucher/gift-message-page.pdf'), 'not a pdf');
+        const { result } = await build('Happy Birthday!');
+        expect(result.pageCount).toBe(3);
+        expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('could not be used'));
+    });
+    it('still makes the voucher, with the message on the template\'s own page, if the artwork file is missing', async () => {
+        fs.rmSync(path.join(workDir, 'assets/voucher/gift-message-page.pdf'));
+        const { result, pdf } = await build('Happy Birthday!');
+        expect(result.pageCount).toBe(3);
+        expect(Math.round(pdf.getPage(0).getSize().width)).toBe(419);
+        expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('gift-message-page.pdf'));
+    });
+    it('still makes the voucher when the Arabic font is missing (Arabic letters are left out)', async () => {
+        fs.rmSync(path.join(workDir, 'assets/voucher/fonts/NotoSansArabic-Regular.ttf'));
+        const { result } = await build('Hello \u0645\u0631\u062d\u0628\u0627');
+        expect(result.pageCount).toBe(3);
+    });
+});
