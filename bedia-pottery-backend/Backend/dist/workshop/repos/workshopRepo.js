@@ -77,8 +77,10 @@ exports.getStudioBookingsOnDate = getStudioBookingsOnDate;
  * bookings that are not saved yet (the other lines of the same checkout).
  * Returns `{ available, capacity, remaining, booked, reason }`.
  */
-const evaluateStudioSlot = async ({ bookingDate, slot, bookingType, guests = 0, extra = [] }) => {
-    const others = [...(await getStudioBookingsOnDate(bookingDate)), ...extra];
+const evaluateStudioSlot = async ({ bookingDate, slot, bookingType, guests = 0, extra = [], excludeBookingId }) => {
+    // `excludeBookingId` is for moving a booking: its own seats must not count
+    // against the slot it is moving to.
+    const others = [...(await getStudioBookingsOnDate(bookingDate, { excludeBookingId })), ...extra];
     return (0, studioRules_1.evaluateSlot)({ type: bookingType, slot, guests, others });
 };
 exports.evaluateStudioSlot = evaluateStudioSlot;
@@ -1387,3 +1389,59 @@ const trackingTokenExistsRepo = async (token) => {
     return !!(await workshopBookingModel_1.default.exists({ 'tracking.token': token }));
 };
 exports.trackingTokenExistsRepo = trackingTokenExistsRepo;
+/* ---------------- moving a paid booking to another date or slot ---------------- */
+/** The booking as stored, for the reschedule checks. */
+const getBookingForRescheduleRepo = async (id) => {
+    return await workshopBookingModel_1.default.findOne({ _id: id, isDeleted: false }).lean();
+};
+exports.getBookingForRescheduleRepo = getBookingForRescheduleRepo;
+/**
+ * Moves one booking to a new date and slot, in one step that only matches while
+ * the booking is still exactly where the admin saw it. A double click, or two
+ * admins at once, therefore moves it once: the second request matches nothing
+ * and gets null. The move is written to the booking's history in the same step.
+ */
+const moveBookingRepo = async (booking, target, entry) => {
+    return await workshopBookingModel_1.default.findOneAndUpdate({
+        _id: booking._id,
+        isDeleted: false,
+        paymentStatus: 'paid',
+        bookingDate: booking.bookingDate,
+        slotId: booking.slotId,
+        'tracking.status': { $exists: false },
+    }, {
+        $set: {
+            bookingDate: target.bookingDate,
+            slotId: target.slotId,
+            startTime: target.startTime,
+            endTime: target.endTime,
+        },
+        $push: { rescheduleHistory: entry },
+    }, { new: true }).lean();
+};
+exports.moveBookingRepo = moveBookingRepo;
+/** Puts a booking back where it was when the move could not be kept. */
+const undoMoveBookingRepo = async (moved, original) => {
+    return await workshopBookingModel_1.default.findOneAndUpdate({ _id: moved._id, bookingDate: moved.bookingDate, slotId: moved.slotId }, {
+        $set: {
+            bookingDate: original.bookingDate,
+            slotId: original.slotId,
+            startTime: original.startTime,
+            endTime: original.endTime,
+        },
+        $pop: { rescheduleHistory: 1 },
+    }, { new: true }).lean();
+};
+exports.undoMoveBookingRepo = undoMoveBookingRepo;
+/** Mirrors the new date and slot onto the order's item, as the payment flow does. */
+const updateOrderItemSlotRepo = async (bookingId, target) => {
+    return await workshopOrders_1.default.updateMany({ 'items.bookingId': bookingId }, {
+        $set: {
+            'items.$[item].bookingDate': target.bookingDate,
+            'items.$[item].slotId': target.slotId,
+            'items.$[item].startTime': target.startTime,
+            'items.$[item].endTime': target.endTime,
+        },
+    }, { arrayFilters: [{ 'item.bookingId': bookingId }] });
+};
+exports.updateOrderItemSlotRepo = updateOrderItemSlotRepo;

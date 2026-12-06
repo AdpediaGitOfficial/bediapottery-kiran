@@ -17,7 +17,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TRACKING_STATUS_COPY = exports.sendCollectionWarningMail = exports.sendReadyForCollectionMail = exports.sendDelayMail = exports.sendPaintingReadyMail = exports.sendTrackingLinkMail = exports.resolveRecipient = exports.formatMailDate = void 0;
+exports.TRACKING_STATUS_COPY = exports.sendRescheduleMail = exports.sendCollectionWarningMail = exports.sendReadyForCollectionMail = exports.sendDelayMail = exports.sendPaintingReadyMail = exports.sendTrackingLinkMail = exports.resolveRecipient = exports.formatMailDate = void 0;
 const mailService_1 = require("./mailService");
 const potteryTracking_1 = require("../utils/potteryTracking");
 const configKeys_1 = __importDefault(require("../configKeys"));
@@ -498,4 +498,88 @@ const sendCollectionWarningMail = async ({ booking, collectionDeadline, }) => {
 };
 exports.sendCollectionWarningMail = sendCollectionWarningMail;
 /** Re-exported so the tracking page and the emails cannot drift apart. */
+/* ---------------- 6. booking moved to a new date or time ---------------- */
+const escapeHtml = (value) => String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+/** "2026-12-06" -> "Sunday, 06 December 2026", read as a plain calendar day in any time zone. */
+const formatBookingDay = (dateKey) => {
+    const match = String(dateKey || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match)
+        return escapeHtml(dateKey);
+    return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).toLocaleDateString('en-GB', {
+        weekday: 'long',
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+    });
+};
+const timeRange = (when) => [when?.startTime, when?.endTime].filter(Boolean).join(' – ');
+/** One "when" in the email: the day and the time. */
+const whenCell = (label, when, { muted = false } = {}) => `
+                <td width="50%" valign="top" style="padding:12px 14px;${muted ? '' : 'border-left:1px solid #e5e7eb;'}">
+                  <p class="text-muted" style="margin:0 0 4px 0;font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:0.5px;font-weight:600;">${label}</p>
+                  <p class="${muted ? 'text-muted' : 'text-strong'}" style="margin:0;font-size:14px;line-height:1.5;font-weight:${muted ? '400' : '700'};color:${muted ? '#6b7280' : '#000000'};${muted ? 'text-decoration:line-through;' : ''}">
+                    ${escapeHtml(formatBookingDay(when.date))}<br/>${escapeHtml(timeRange(when))}
+                  </p>
+                </td>`;
+/**
+ * Sent when an admin moves a paid booking. It says plainly that the new date
+ * replaces the one in the earlier confirmation. Returns true only when the mail
+ * server accepted it for the customer, so the admin can be told if it did not go.
+ */
+const sendRescheduleMail = async ({ booking, workshopTitle, from, to, }) => {
+    try {
+        const customer = booking?.customer;
+        if (!customer?.email) {
+            console.log('RESCHEDULE MAIL SKIPPED — no customer email');
+            return false;
+        }
+        const details = [
+            ['Booking number', booking.bookingNumber],
+            ['Experience', workshopTitle],
+            ['Guests', booking.totalPeople],
+        ]
+            .filter(([, value]) => value !== undefined && value !== null && value !== '')
+            .map(([label, value]) => `<tr><td class="text-muted" style="padding:3px 0;font-size:13px;color:#6b7280;width:130px;">${label}</td><td class="text-strong" style="padding:3px 0;font-size:13px;color:#000000;font-weight:600;">${escapeHtml(value)}</td></tr>`)
+            .join('');
+        const bodyHtml = [
+            paragraph('Your booking has been moved to a new date and time. Here are the details:'),
+            `
+          <tr>
+            <td class="px" style="padding:0 30px 14px 30px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="note-box" style="background-color:#f4f2ea;border:1px solid #e5e7eb;border-radius:8px;">
+                <tr>${whenCell('Previously', from, { muted: true })}${whenCell('New date &amp; time', to)}</tr>
+              </table>
+            </td>
+          </tr>`,
+            `
+          <tr>
+            <td class="px" style="padding:0 30px 14px 30px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${details}</table>
+            </td>
+          </tr>`,
+            paragraph('This replaces the date and time in your earlier confirmation email. There is nothing more you need to do — we will see you then.'),
+            paragraph(`Need a different time, or have a question? Reply to this email, message us on WhatsApp (<a href="${WHATSAPP_LINK}" style="color:#0d463d;text-decoration:underline;">${WHATSAPP_NUMBER}</a>), or find the studio <a href="${STUDIO_MAP_URL}" style="color:#0d463d;text-decoration:underline;">on the map</a>.`),
+        ].join('');
+        const html = renderTrackingEmail({
+            previewText: `Your booking is now on ${formatBookingDay(to.date)}, ${timeRange(to)}.`,
+            greeting: `Hi ${escapeHtml(customer.firstName || 'there')},`,
+            headline: 'Your Booking Has Been Rescheduled',
+            bodyHtml,
+            signOff: 'Warm regards,<br/>Team Bedia Pottery.',
+        });
+        const cc = process.env.CC_EMAIL ? [process.env.CC_EMAIL] : undefined;
+        const info = await (0, mailService_1.sendEmail)((0, exports.resolveRecipient)(customer.email), 'Your Bedia Pottery booking has been rescheduled', `Your booking ${booking.bookingNumber || ''} is now on ${formatBookingDay(to.date)}, ${timeRange(to)} (previously ${formatBookingDay(from.date)}, ${timeRange(from)}).`, html, undefined, cc, { fromName: mailService_1.POTTERY_MAIL_NAME });
+        return !!(info && (!Array.isArray(info.accepted) || info.accepted.length > 0));
+    }
+    catch (error) {
+        console.error('RESCHEDULE MAIL FAILED:', error?.message);
+        return false;
+    }
+};
+exports.sendRescheduleMail = sendRescheduleMail;
 exports.TRACKING_STATUS_COPY = potteryTracking_1.STATUS_COPY;

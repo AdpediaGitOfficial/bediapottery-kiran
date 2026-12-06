@@ -60,6 +60,27 @@ const trackingHistorySchema = new mongoose_1.Schema({
     by: { type: String, enum: ['admin', 'system'], required: true },
     note: { type: String },
 }, { _id: false });
+/**
+ * One move of a paid booking to another date or slot, made by an admin. Kept so
+ * the studio can answer "when was this moved, from what, and by whom?".
+ */
+const rescheduleHistorySchema = new mongoose_1.Schema({
+    from: {
+        bookingDate: { type: String },
+        slotId: { type: mongoose_1.default.Schema.Types.ObjectId },
+        startTime: { type: String },
+        endTime: { type: String },
+    },
+    to: {
+        bookingDate: { type: String },
+        slotId: { type: mongoose_1.default.Schema.Types.ObjectId },
+        startTime: { type: String },
+        endTime: { type: String },
+    },
+    at: { type: Date, required: true },
+    by: { type: String },
+    reason: { type: String },
+}, { _id: false });
 const workshopBookingSchema = new mongoose_1.Schema({
     workshopId: {
         type: mongoose_1.default.Schema.Types.ObjectId,
@@ -118,6 +139,9 @@ const workshopBookingSchema = new mongoose_1.Schema({
         default: 'pending',
     },
     isDeleted: { type: Boolean, default: false },
+    // Absent until an admin moves the booking. No default, so untouched bookings
+    // carry no extra field.
+    rescheduleHistory: { type: [rescheduleHistorySchema], default: undefined },
     bookingType: {
         type: String,
         enum: ['normal', 'gift', 'pottery', 'events'],

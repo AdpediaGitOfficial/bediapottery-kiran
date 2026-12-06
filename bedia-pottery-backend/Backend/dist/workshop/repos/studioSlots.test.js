@@ -193,3 +193,31 @@ describe('events with the hours the studio set (10:30 AM-4:30 PM and 5:00 PM-11:
         expect(await shown(mockKidsSlots.lunch, 'pottery')).toBe(0);
     });
 });
+describe('moving a booking: its own seats do not count against where it is going', () => {
+    const slot = mockKidsSlots['8:00'];
+    const evaluate = (bookingType, guests, excludeBookingId) => repo.evaluateStudioSlot({ bookingDate: DATE, slot, bookingType, guests, excludeBookingId });
+    it('a full slot is still full for everyone else, but not for the booking that is already in it', async () => {
+        booked('pottery', 12, slot);
+        const own = mockBookings[0]._id;
+        expect(await evaluate('pottery', 12)).toMatchObject({ available: false });
+        expect(await evaluate('pottery', 12, own)).toMatchObject({ available: true, remaining: 12 });
+    });
+    it('other bookings still count when one is left out', async () => {
+        booked('pottery', 5, slot);
+        booked('pottery', 4, slot);
+        const own = mockBookings[0]._id;
+        expect(await evaluate('pottery', 8, own)).toMatchObject({ available: true, remaining: 8 });
+        expect(await evaluate('pottery', 9, own)).toMatchObject({ available: false, reason: 'Only 8 seats remaining' });
+    });
+    it('an event that moves is not blocked by its own earlier booking, but is by another', async () => {
+        booked('events', 14, mockCorporateSlots['1:00']);
+        const own = mockBookings[0]._id;
+        expect(await repo.evaluateStudioSlot({ bookingDate: DATE, slot: mockCorporateSlots['1:00'], bookingType: 'events', guests: 14, excludeBookingId: own })).toMatchObject({ available: true });
+        booked('pottery', 2, mockCorporateSlots['1:00']);
+        expect(await repo.evaluateStudioSlot({ bookingDate: DATE, slot: mockCorporateSlots['1:00'], bookingType: 'events', guests: 14, excludeBookingId: own })).toMatchObject({ available: false });
+    });
+    it('leaving nobody out counts everything, as before', async () => {
+        booked('pottery', 12, slot);
+        expect(await evaluate('pottery', 1, undefined)).toMatchObject({ available: false });
+    });
+});

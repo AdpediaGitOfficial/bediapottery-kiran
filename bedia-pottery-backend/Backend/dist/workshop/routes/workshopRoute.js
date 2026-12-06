@@ -4,6 +4,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = require("express");
+const rescheduleBookingController_1 = require("../controllers/rescheduleBookingController");
+const rescheduleBookingSchema_1 = require("../routevalidators/rescheduleBookingSchema");
 const workshopController_1 = require("../controllers/workshopController");
 const sanitizeMiddleware_1 = __importDefault(require("../../middleware/sanitizeMiddleware"));
 const validate_1 = require("../../middleware/validate");
@@ -121,6 +123,10 @@ router.post('/pottery-availability', workshopController_1.checkPotteryWorkshopAv
 router.post('/pottery-capacity', workshopController_1.checkPotteryWorkshopCapacity);
 router.post('/booking', (0, validate_1.validateReqBody)(createWorkshopBooking_1.createWorkshopBookingSchema), sanitizeMiddleware_1.default, workshopController_1.createWorkshopBooking);
 router.get('/bookings/all', authMiddleware_1.userAuthMiddleware, workshopController_1.getWorkshopBookings);
+// Admin: move a paid booking to another date or slot. Static paths first, so the
+// /:id routes below can never swallow them.
+router.get('/bookings/:id/reschedule-options', authMiddleware_1.userAuthMiddleware, (0, validate_1.validateQuery)(rescheduleBookingSchema_1.rescheduleOptionsQuerySchema), rescheduleBookingController_1.getRescheduleOptions);
+router.post('/bookings/:id/reschedule', authMiddleware_1.userAuthMiddleware, (0, validate_1.validateReqBody)(rescheduleBookingSchema_1.rescheduleBookingSchema), sanitizeMiddleware_1.default, rescheduleBookingController_1.rescheduleBooking);
 router.get('/workshop-booking/:id', authMiddleware_1.userAuthMiddleware, workshopController_1.getWorkshopBookingById);
 // Cleanup of test / failed / abandoned bookings. POST rather than DELETE so the
 // selected ids or the active list filters can travel in the body.
