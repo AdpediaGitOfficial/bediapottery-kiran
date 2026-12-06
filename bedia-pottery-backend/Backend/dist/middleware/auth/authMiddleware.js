@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.adminAuthMiddleware = exports.userAuthMiddleware = void 0;
+exports.requireDashboardAdmin = exports.adminAuthMiddleware = exports.userAuthMiddleware = void 0;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const configKeys_1 = __importDefault(require("../../configKeys"));
 const userAuthMiddleware = (req, res, next) => {
@@ -49,3 +49,16 @@ const adminAuthMiddleware = (req, res, next) => {
     }
 };
 exports.adminAuthMiddleware = adminAuthMiddleware;
+
+// Runs AFTER userAuthMiddleware (which sets req.user from a valid token).
+// Lets through only dashboard staff: the live admin role is "admin"; "administrator" is also accepted.
+// Used for actions that change a customer's booking. Everyone else gets 403.
+const DASHBOARD_ADMIN_ROLES = ['admin', 'administrator'];
+const requireDashboardAdmin = (req, res, next) => {
+    const role = String((req.user && req.user.role) || '').toLowerCase();
+    if (!DASHBOARD_ADMIN_ROLES.includes(role)) {
+        return res.status(403).json({ message: 'Access denied. Admin only.' });
+    }
+    next();
+};
+exports.requireDashboardAdmin = requireDashboardAdmin;

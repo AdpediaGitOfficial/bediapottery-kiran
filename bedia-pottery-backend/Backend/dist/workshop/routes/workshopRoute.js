@@ -125,8 +125,8 @@ router.post('/booking', (0, validate_1.validateReqBody)(createWorkshopBooking_1.
 router.get('/bookings/all', authMiddleware_1.userAuthMiddleware, workshopController_1.getWorkshopBookings);
 // Admin: move a paid booking to another date or slot. Static paths first, so the
 // /:id routes below can never swallow them.
-router.get('/bookings/:id/reschedule-options', authMiddleware_1.userAuthMiddleware, (0, validate_1.validateQuery)(rescheduleBookingSchema_1.rescheduleOptionsQuerySchema), rescheduleBookingController_1.getRescheduleOptions);
-router.post('/bookings/:id/reschedule', authMiddleware_1.userAuthMiddleware, (0, validate_1.validateReqBody)(rescheduleBookingSchema_1.rescheduleBookingSchema), sanitizeMiddleware_1.default, rescheduleBookingController_1.rescheduleBooking);
+router.get('/bookings/:id/reschedule-options', authMiddleware_1.userAuthMiddleware, authMiddleware_1.requireDashboardAdmin, (0, validate_1.validateQuery)(rescheduleBookingSchema_1.rescheduleOptionsQuerySchema), rescheduleBookingController_1.getRescheduleOptions);
+router.post('/bookings/:id/reschedule', authMiddleware_1.userAuthMiddleware, authMiddleware_1.requireDashboardAdmin, (0, validate_1.validateReqBody)(rescheduleBookingSchema_1.rescheduleBookingSchema), sanitizeMiddleware_1.default, rescheduleBookingController_1.rescheduleBooking);
 router.get('/workshop-booking/:id', authMiddleware_1.userAuthMiddleware, workshopController_1.getWorkshopBookingById);
 // Cleanup of test / failed / abandoned bookings. POST rather than DELETE so the
 // selected ids or the active list filters can travel in the body.
