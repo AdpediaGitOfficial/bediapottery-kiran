@@ -84,8 +84,11 @@ export function groupByDay(rows: Booking[]): { key: string; rows: Booking[] }[] 
                   @if (mode() === 'paid') { <div class="l2 hide-compact">{{ b.createdAt | date: 'd MMM, h:mm a' }}</div> }
                 </td>
                 <td class="c-cu">
-                  <div class="l1"><span class="nm" [title]="customerName(b)">{{ customerName(b) }}</span>@if (b.customer?.phone) { <span class="tel">{{ b.customer?.phone }}</span> }</div>
-                  <div class="l2" [title]="b.customer?.email ?? ''">{{ b.customer?.email || '' }}</div>
+                  <div class="l1" [title]="customerName(b)">{{ customerName(b) }}</div>
+                  <div class="contact">
+                    @if (b.customer?.phone) { <div class="l2 ph" [title]="b.customer?.phone ?? ''">{{ b.customer?.phone }}</div> }
+                    @if (b.customer?.email) { <div class="l2 em" [title]="b.customer?.email ?? ''">{{ b.customer?.email }}</div> }
+                  </div>
                 </td>
                 <td class="c-pk">
                   <div class="l1" nz-tooltip [nzTooltipTitle]="optionTitles(b)">{{ optionTitles(b) }}</div>
@@ -132,19 +135,22 @@ export function groupByDay(rows: Booking[]): { key: string; rows: Booking[] }[] 
   `,
   styles: `
     .wrap { overflow-x: auto; min-height: 120px; }
-    table { width: 100%; min-width: 980px; border-collapse: collapse; table-layout: fixed; }
+    /* Every column has a width. With a fixed layout, spare room is then shared in proportion, so no column (it used to be
+       Package) swallows it all while Booking and Customer stay cramped. */
+    table { width: 100%; min-width: 1100px; border-collapse: collapse; table-layout: fixed; }
     th { height: 40px; padding: 0 16px; background: #f7f9f8; border-bottom: 1px solid var(--bp-line); color: var(--bp-muted); font-size: 11.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; text-align: left; white-space: nowrap; }
     td { padding: 10px 16px; border-bottom: 1px solid var(--bp-line); vertical-align: middle; --rowbg: var(--bp-surface); }
-    .c-bk { width: 156px; } .c-cu { width: 272px; } .c-se { width: 150px; } .c-st { width: 120px; } .c-x { width: 128px; } .c-to { width: 124px; text-align: right; }
-    .issues .c-st, .issues .c-x { width: 136px; }
+    .c-bk { width: 192px; } .c-cu { width: 262px; } .c-pk { width: 142px; } .c-se { width: 156px; } .c-st { width: 104px; } .c-x { width: 112px; } .c-to { width: 108px; text-align: right; }
+    .issues .c-st { width: 112px; } .issues .c-x { width: 124px; }
     .row { cursor: pointer; } .row:hover td { background: #f9fbfa; --rowbg: #f9fbfa; } .row:focus-visible { outline: 2px solid var(--bp-brand); outline-offset: -2px; }
     .row.sel td { background: var(--bp-brand-soft); --rowbg: var(--bp-brand-soft); }
     tbody tr:last-child td { border-bottom: 0; }
-    .num { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; } .no { font: 600 13px ui-monospace, 'SF Mono', Menlo, monospace; }
+    .num { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; } .no { font: 600 13px ui-monospace, 'SF Mono', Menlo, monospace; white-space: nowrap; }  /* the number is one unbreakable piece; badges wrap under it */
     .l1 { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .l1.plain { font-weight: 550; }
     .l2 { color: var(--bp-muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 18px; }
-    .c-cu .l1 { display: flex; gap: 9px; align-items: baseline; } .nm { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
-    .tel { font-weight: 400; font-size: 13px; color: var(--bp-ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
+    /* Name, phone and email each get their own line, so none of them is squeezed by another (a very long one is cut, full text on hover). */
+    .contact { font-variant-numeric: tabular-nums; }
+    .compact .contact { display: flex; gap: 10px; align-items: baseline; } .compact .contact .ph { flex: none; } .compact .contact .em { flex: 1 1 auto; min-width: 0; }
     .reason { margin-top: 3px; }
     .trk .tl { font-size: 12.5px; font-weight: 600; line-height: 18px; white-space: nowrap; }
     .tl.idle { color: var(--bp-muted); font-weight: 500; } .tl.go { color: var(--bp-info); } .tl.ok { color: var(--bp-ok); } .tl.done { color: var(--bp-muted); } .tl.warn { color: var(--bp-warn); } .tl.bad { color: var(--bp-bad); }
@@ -161,8 +167,7 @@ export function groupByDay(rows: Booking[]): { key: string; rows: Booking[] }[] 
     .gh td { padding: 9px 18px; background: #f7f9f8; font-size: 13px; } .gh b { font-size: 14px; margin-right: 12px; } .gh span { color: var(--bp-muted); }
     .empty { padding: 48px 20px; text-align: center; color: var(--bp-muted); }
     .compact td { padding-top: 5px; padding-bottom: 5px; } .compact .hide-compact { display: none; }
-    .compact .c-se .l1, .compact .c-se .l2 { display: inline; } .compact .c-se .l2 { margin-left: 6px; }
-    @media (max-width: 1180px) { .c-x { display: none; } table { min-width: 860px; } }
+    @media (max-width: 1300px) { .c-x { display: none; } table { min-width: 960px; } }
     @media (max-width: 720px) {
       .wrap { overflow: visible; } table, tbody { display: block; min-width: 0; } thead { display: none; }
       .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 12px 14px; border-bottom: 1px solid var(--bp-line); }
