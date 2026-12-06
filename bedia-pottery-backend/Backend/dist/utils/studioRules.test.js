@@ -78,12 +78,12 @@ describe('private events need the time completely free', () => {
     });
 });
 describe('what an event blocks, and what blocks an event', () => {
-    // event slot -> regular slots it blocks (its own time plus the 30 minutes after)
+    // event slot -> regular slots it blocks (only its own time: a class may start the moment an event ends)
     const eventBlocks = {
         '10:30 AM': ['10:30 AM'],
         '1:00 PM': ['2:00 PM'],
         '3:30 PM': ['4:00 PM'],
-        '6:00 PM': ['6:00 PM', '8:00 PM'], // the 8:00 PM class starts inside the 30-minute gap
+        '6:00 PM': ['6:00 PM'], // the 8:00 PM class starts exactly when the event ends
     };
     // regular slot -> event slots it blocks
     const classBlocks = {
@@ -91,7 +91,7 @@ describe('what an event blocks, and what blocks an event', () => {
         '2:00 PM': ['1:00 PM'],
         '4:00 PM': ['3:30 PM'],
         '6:00 PM': ['6:00 PM'],
-        '8:00 PM': ['6:00 PM'],
+        '8:00 PM': [],
     };
     for (const [eventStart, blocked] of Object.entries(eventBlocks)) {
         it(`a booked ${eventStart} event blocks exactly: ${blocked.join(', ')}`, () => {
@@ -126,9 +126,23 @@ describe('what an event blocks, and what blocks an event', () => {
         // ...and a booked 3:30 event does not block the 2:00 class
         expect(check('pottery', REGULAR['2:00 PM'], 4, [event(12, EVENT['3:30 PM'])]).available).toBe(true);
     });
-    it('a class may start exactly 30 minutes after an event ends', () => {
-        // 3:30-5:30 event, gap until 6:00, the 6:00 class
+    it('a class may start the moment an event ends: no gap after an event', () => {
+        // 3:30-5:30 event, then a class from 5:30
+        const from530 = { startTime: '5:30 PM', endTime: '7:00 PM' };
+        expect(check('pottery', from530, 4, [event(12, EVENT['3:30 PM'])]).available).toBe(true);
         expect(check('pottery', REGULAR['6:00 PM'], 4, [event(12, EVENT['3:30 PM'])]).available).toBe(true);
+        // ...and a booked class that starts when the event ends does not block the event
+        expect(check('events', EVENT['3:30 PM'], 12, [regular(4, from530)]).available).toBe(true);
+    });
+    it('a class starting before the event ends still blocks it (a real overlap)', () => {
+        const from5 = { startTime: '5:00 PM', endTime: '6:30 PM' };
+        expect(check('events', EVENT['3:30 PM'], 12, [regular(4, from5)]).available).toBe(false);
+        expect(check('pottery', from5, 4, [event(12, EVENT['3:30 PM'])]).available).toBe(false);
+    });
+    it('a 4:00-6:00 event is bookable when the 6:00-7:30 class is booked, but not the 4:00-5:30 class', () => {
+        const fourToSix = { startTime: '4:00 PM', endTime: '6:00 PM' };
+        expect(check('events', fourToSix, 12, [regular(2, REGULAR['6:00 PM'])]).available).toBe(true);
+        expect(check('events', fourToSix, 12, [regular(2, REGULAR['4:00 PM'])]).available).toBe(false);
     });
     it('an event blocks the classes of every workshop, so nothing is left to show', () => {
         const result = check('pottery', REGULAR['4:00 PM'], 1, [event(14, EVENT['3:30 PM'])]);
@@ -172,8 +186,8 @@ describe('events with their own hours (any times the studio sets)', () => {
         const tooSoon = { startTime: '4:45 PM', endTime: '8:00 PM' };
         expect(check('events', tooSoon, 14, [event(14, DAY_EVENT)]).available).toBe(false);
     });
-    it('a long event blocks every regular class it overlaps, and the gap after it', () => {
-        const booked = [event(14, DAY_EVENT)]; // 10:30 AM - 4:30 PM, gap until 5:00 PM
+    it('a long event blocks every regular class it overlaps, and nothing after it', () => {
+        const booked = [event(14, DAY_EVENT)]; // 10:30 AM - 4:30 PM
         expect(check('pottery', REGULAR['10:30 AM'], 1, booked).available).toBe(false);
         expect(check('pottery', REGULAR['2:00 PM'], 1, booked).available).toBe(false);
         expect(check('pottery', REGULAR['4:00 PM'], 1, booked).available).toBe(false); // starts 4:00, inside the event

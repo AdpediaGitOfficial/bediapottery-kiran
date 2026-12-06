@@ -13,9 +13,9 @@
  *            06:00 PM - 08:00 PM
  *
  * So booking the 06:00 PM - 08:00 PM event slot must also count the bookings of
- * 06:00 PM - 07:30 PM (it runs inside the event) and, because an event keeps the
- * 30 minutes after it, 08:00 PM - 09:30 PM. Comparing start times alone misses
- * both.
+ * 06:00 PM - 07:30 PM (it runs inside the event). 08:00 PM - 09:30 PM starts
+ * when the event ends, so it does not clash. Comparing start times alone misses
+ * the overlap.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.doSlotsOverlap = exports.parseTimeToMinutes = void 0;

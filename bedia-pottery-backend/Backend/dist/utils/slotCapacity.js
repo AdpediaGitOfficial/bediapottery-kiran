@@ -1,7 +1,7 @@
 "use strict";
 /**
  * Capacities and the plain-language refusals for the studio's two kinds of
- * booking. How they are applied (sharing, the 30-minute gap, lunch) lives in
+ * booking. How they are applied (sharing, the gap between events, lunch) lives in
  * `studioRules.js`.
  *
  * Regular workshops (Kids, Adults, Family) share one pool of 12 seats. A private
