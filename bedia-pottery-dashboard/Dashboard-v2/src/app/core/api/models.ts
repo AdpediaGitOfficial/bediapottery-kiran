@@ -251,3 +251,60 @@ export interface GoogleReview {
   isActive: boolean;
   source?: 'google' | 'manual';
 }
+
+/** One slot of the booking's workshop on the chosen date, with the website's verdict (GET .../reschedule-options). */
+export interface RescheduleSlot {
+  slotId: string;
+  label: string;
+  startTime: string;
+  endTime: string;
+  available: boolean;
+  /** Why it cannot be chosen (shown to the admin); null when available. */
+  reason: string | null;
+  remaining: number;
+}
+
+export interface RescheduleBlock {
+  id: string;
+  allSlots: boolean;
+  startTime: string | null;
+  endTime: string | null;
+  reason: string;
+}
+
+export interface RescheduleOptions {
+  booking: {
+    id: string;
+    bookingNumber: string;
+    bookingType: string;
+    workshopTitle: string;
+    guests: number;
+    customerName: string;
+    date: string;
+    slot: { slotId: string; label: string; startTime: string; endTime: string } | null;
+  };
+  /** Blocked times on the booking's current date that overlap its slot: the admin may take them down too. */
+  blocksOnCurrentDate: RescheduleBlock[];
+  /** The date these slots are for; null until a date is chosen. */
+  date: string | null;
+  slots: RescheduleSlot[];
+}
+
+export interface ReschedulePayload {
+  date: string;
+  slotId: string;
+  reason?: string;
+  notifyCustomer: boolean;
+  removeBlockIds: string[];
+}
+
+export interface RescheduleResult {
+  bookingId: string;
+  bookingNumber: string;
+  from: { date: string; startTime: string; endTime: string };
+  to: { date: string; startTime: string; endTime: string };
+  emailSent: boolean;
+  notifyCustomer: boolean;
+  blocksRemoved: string[];
+  blocksNotRemoved: { id: string; reason: string }[];
+}

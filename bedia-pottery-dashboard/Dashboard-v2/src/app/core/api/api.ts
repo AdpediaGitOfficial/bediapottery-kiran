@@ -5,7 +5,7 @@ import { HttpEvent } from '@angular/common/http';
 import { environment } from '../../../environments/environment';
 import { CurrentUser } from '../session.service';
 import { Resource } from './resource';
-import { ApiResponse, BlockedTime, CategoryCreatePayload, CategoryDoc, CategoryUpdatePayload, Faq, FaqPayload, GoogleReview, OpeningHour, OpeningHourPayload, TermsDoc, TermsPayload, BlockedTimePayload, Booking, BookingDetail, BookingFilters, Category, ClayType, DailyCount, DashboardStats, Paged, TrackingStatus, Workshop, WorkshopPayload } from './models';
+import { ApiResponse, BlockedTime, CategoryCreatePayload, CategoryDoc, CategoryUpdatePayload, Faq, FaqPayload, GoogleReview, OpeningHour, OpeningHourPayload, TermsDoc, TermsPayload, BlockedTimePayload, Booking, BookingDetail, BookingFilters, Category, ClayType, DailyCount, DashboardStats, Paged, TrackingStatus, Workshop, WorkshopPayload, RescheduleOptions, ReschedulePayload, RescheduleResult } from './models';
 
 /**
  * The ONE place that talks to the backend. Each method maps 1:1 to a row of
@@ -86,6 +86,19 @@ export class Api {
   /** PUT /auth/change-password  { email, oldPassword, newPassword }: the server looks the account up by `email`. */
   changePassword(email: string, oldPassword: string, newPassword: string): Observable<ApiResponse<unknown>> {
     return this.http.put<ApiResponse<unknown>>(`${this.base}/auth/change-password`, { email, oldPassword, newPassword });
+  }
+
+  // Reschedule (admin only) ----------------------------------------------
+  /** GET /workshop/bookings/:id/reschedule-options[?date=YYYY-MM-DD]: where the booking is now, and (with a date) every slot with a yes/no and why. */
+  rescheduleOptions(id: string, date?: string): Observable<ApiResponse<RescheduleOptions>> {
+    let params = new HttpParams();
+    if (date) params = params.set('date', date);
+    return this.http.get<ApiResponse<RescheduleOptions>>(`${this.base}/workshop/bookings/${encodeURIComponent(id)}/reschedule-options`, { params });
+  }
+
+  /** POST /workshop/bookings/:id/reschedule: moves a paid booking; the old time reopens on the website at once. */
+  reschedule(id: string, payload: ReschedulePayload): Observable<ApiResponse<RescheduleResult>> {
+    return this.http.post<ApiResponse<RescheduleResult>>(`${this.base}/workshop/bookings/${encodeURIComponent(id)}/reschedule`, payload);
   }
 
   // Block slots ----------------------------------------------------------

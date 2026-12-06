@@ -11,10 +11,12 @@ import { NzSkeletonModule } from 'ng-zorro-antd/skeleton';
 import { Observable, catchError, firstValueFrom, of, switchMap, tap } from 'rxjs';
 import { Api } from '../../core/api/api';
 import { BookingDetail } from '../../core/api/models';
+import { SessionService } from '../../core/session.service';
 import { dateOnly, todayYmd } from '../../core/dates';
 import { Badge, BOOKING_TONE, GIFT_TONE, PAYMENT_TONE } from '../../shared/badge';
 import { telHref, waHref } from '../../shared/contact';
 import { timeAgo } from './bookings-table';
+import { RescheduleDialog } from './reschedule-dialog';
 
 /** Journey steps drawn per clay (same as the legacy detail page). Terracotta has no painting stage. */
 const JOURNEY: Record<string, string[]> = {
@@ -39,7 +41,7 @@ interface Footer { why: string; actions: FooterAction[] }
 
 @Component({
   selector: 'app-booking-drawer',
-  imports: [DatePipe, DecimalPipe, TitleCasePipe, FormsModule, NzDrawerModule, NzButtonModule, NzIconModule, NzSkeletonModule, NzModalModule, NzNotificationModule, Badge],
+  imports: [DatePipe, DecimalPipe, TitleCasePipe, FormsModule, NzDrawerModule, NzButtonModule, NzIconModule, NzSkeletonModule, NzModalModule, NzNotificationModule, Badge, RescheduleDialog],
   template: `
     <nz-drawer [nzVisible]="!!bookingId()" [nzWidth]="560" nzPlacement="right" [nzTitle]="titleTpl" [nzExtra]="navTpl" [nzFooter]="footer() ? footerTpl : undefined" (nzOnClose)="closed.emit()" [nzMaskClosable]="true">
       <ng-template #titleTpl>
@@ -87,6 +89,14 @@ interface Footer { why: string; actions: FooterAction[] }
               <div><small>Guests</small><b>{{ guests() || (b.totalPeople ?? '—') }}</b></div>
               <div><small>Total</small><b class="tabular">{{ b.currency || 'AED' }} {{ b.grandTotal ?? 0 | number: '1.0-2' }}</b><span>{{ paymentLabel(b.paymentStatus).toLowerCase() }}</span></div>
             </section>
+
+            @if (canReschedule()) {
+              <section class="card resched">
+                <h4>Date and time</h4>
+                <p class="hint">Customer asked for another date? Move this booking. The old time reopens on the website straight away.</p>
+                <div class="links"><button nz-button (click)="showReschedule.set(true)"><span nz-icon nzType="calendar" nzTheme="outline"></span>Reschedule…</button></div>
+              </section>
+            }
 
             <section class="card">
               <h4>Customer</h4>
@@ -249,6 +259,7 @@ interface Footer { why: string; actions: FooterAction[] }
         }
       </ng-template>
     </nz-drawer>
+    <app-reschedule-dialog [bookingId]="showReschedule() ? bookingId() : null" (closed)="showReschedule.set(false)" (moved)="onMoved()" />
   `,
   styles: `
     .mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-weight: 600; }
@@ -322,6 +333,7 @@ export class BookingDrawer {
   private readonly api = inject(Api);
   private readonly modal = inject(NzModalService);
   private readonly notify = inject(NzNotificationService);
+  private readonly session = inject(SessionService);
 
   /** Booking id to show; null/empty keeps the drawer closed. */
   readonly bookingId = input<string | null>(null);
@@ -349,6 +361,25 @@ export class BookingDrawer {
   protected readonly delayNote = signal('');
   protected readonly showAddress = signal(false);
   protected readonly showDelay = signal(false);
+  protected readonly showReschedule = signal(false);
+
+  /**
+   * Offered to admins on a paid, dated, not-yet-run pottery/event/gift session. This only hides a button:
+   * the server enforces the role and every rule again, and says why when it refuses.
+   */
+  protected readonly canReschedule = computed(() => {
+    const b = this.detail();
+    if (!b || !this.session.isAdmin()) return false;
+    const type = b.bookingType ?? 'pottery';
+    return (
+      ['pottery', 'events', 'gift'].includes(type) &&
+      b.paymentStatus === 'paid' &&
+      !!b.bookingDate &&
+      !['cancelled', 'completed', 'collected'].includes(b.bookingStatus) &&
+      !b.trackingSummary?.isTracked &&
+      !this.isPast()
+    );
+  });
 
   protected readonly tracking = computed(() => {
     const t = this.detail()?.trackingSummary;
@@ -532,6 +563,11 @@ export class BookingDrawer {
     const codes = (b.trackingSummary?.itemCodes ?? []).map((c) => c.trim()).filter(Boolean);
     this.codes.set(codes);
     this.savedCodes.set(codes);
+  }
+
+  protected onMoved(): void {
+    this.reload();
+    this.changed.emit();
   }
 
   protected reload(): void {

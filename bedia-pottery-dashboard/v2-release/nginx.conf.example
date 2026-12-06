@@ -1,0 +1,31 @@
+# Nginx rules for the Bedia dashboard v2 (static single-page app).
+# You do NOT need a new server block: keep your existing one for the dashboard host and make sure it has
+# these four things. `root` must be the same folder you pass as SITE_ROOT to deploy-nginx.sh.
+
+server {
+    # ... your existing listen / server_name / ssl lines stay exactly as they are ...
+
+    root /var/www/dashboard;          # = SITE_ROOT (becomes a symlink to the live release after the first deploy)
+    index index.html;
+
+    gzip on;
+    gzip_types text/css application/javascript image/svg+xml application/json;
+
+    # index.html must never be cached: it names the new hashed files after each release
+    location = /index.html {
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
+    }
+
+    # hashed files can be cached for a year (file names change when content changes)
+    location ~* \.(?:js|css|svg|ico|woff2?)$ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    # SPA fallback: /bookings, /unpaid, /workshops/12/edit ... all serve index.html (refresh and deep links work)
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
+
+# Nginx follows symlinks by default (disable_symlinks is off). Do not turn it on for this site.
