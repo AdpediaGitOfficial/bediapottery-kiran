@@ -19,9 +19,9 @@ Also confirm the block has `try_files $uri $uri/ /index.html;` (the old Angular 
 
 ## 1. Upload
 ```
-scp bedia-dashboard-v2-20261206b.zip youruser@YOUR_SERVER:/tmp/
+scp bedia-dashboard-v2-20261206c.zip youruser@YOUR_SERVER:/tmp/
 ssh youruser@YOUR_SERVER
-cd /tmp && unzip bedia-dashboard-v2-20261206b.zip     # creates /tmp/bedia-dashboard-v2/
+cd /tmp && unzip bedia-dashboard-v2-20261206c.zip     # creates /tmp/bedia-dashboard-v2/
 ```
 
 ## 2. Look before you switch
@@ -32,7 +32,7 @@ sudo SITE_ROOT=/var/www/dashboard ./deploy-nginx.sh status      # "normal folder
 
 ## 3. Deploy (about 5 seconds)
 ```
-sudo SITE_ROOT=/var/www/dashboard ./deploy-nginx.sh deploy /tmp/bedia-dashboard-v2-20261206b.zip
+sudo SITE_ROOT=/var/www/dashboard ./deploy-nginx.sh deploy /tmp/bedia-dashboard-v2-20261206c.zip
 ```
 What happens: the zip is checked; new files go into /var/www/dashboard.releases/v2-<time>; your old dashboard folder is
 MOVED (not deleted, not changed) to /var/www/dashboard.releases/previous-<time>; /var/www/dashboard becomes a link to the

@@ -167,13 +167,21 @@ export function groupByDay(rows: Booking[]): { key: string; rows: Booking[] }[] 
     .gh td { padding: 9px 18px; background: #f7f9f8; font-size: 13px; } .gh b { font-size: 14px; margin-right: 12px; } .gh span { color: var(--bp-muted); }
     .empty { padding: 48px 20px; text-align: center; color: var(--bp-muted); }
     .compact td { padding-top: 5px; padding-bottom: 5px; } .compact .hide-compact { display: none; }
-    @media (max-width: 1300px) { .c-x { display: none; } table { min-width: 960px; } }
+    /* Laptop width: keep the Pottery progress (the thing staff watch) and drop the Status badge, which is in the drawer.
+       On the Unpaid list the optional column is "Created", so that one goes instead. */
+    @media (max-width: 1300px) {
+      .wrap:not(.issues) th.c-st, .wrap:not(.issues) td.c-st { display: none; }
+      .issues th.c-x, .issues td.c-x { display: none; }
+      .c-cu { width: 256px; } table { min-width: 960px; }
+    }
     @media (max-width: 720px) {
       .wrap { overflow: visible; } table, tbody { display: block; min-width: 0; } thead { display: none; }
       .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 12px 14px; border-bottom: 1px solid var(--bp-line); }
       .row td { display: block; padding: 0; border: 0; width: auto; background: none !important; }
       .row .c-bk { grid-column: 1; } .row .c-to { grid-column: 2; grid-row: 1; text-align: right; }
-      .row .c-cu, .row .c-pk, .row .c-se, .row .c-st { grid-column: 1 / -1; } .row .c-x { display: none; }
+      .row .c-cu, .row .c-pk, .row .c-se, .row .c-st, .row .c-x { grid-column: 1 / -1; }
+      .wrap .row td.c-st, .wrap .row td.c-x { display: block; } .wrap.issues .row td.c-x { display: none; }
+      .row .c-x { margin-top: 6px; }
       .qa { visibility: visible; justify-content: flex-start; margin-top: 8px; }
       .gh, .gh td { display: block; }
     }
