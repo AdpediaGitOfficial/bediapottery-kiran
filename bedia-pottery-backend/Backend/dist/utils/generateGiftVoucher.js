@@ -279,6 +279,11 @@ async function addMessagePage(pdfDoc, message, fallbackArea) {
 // with the clay type, guests, validity and code laid out in a box on page 2.
 // Coordinates are PDF pts from the bottom-left corner, measured from the artwork.
 const COMPACT_TEMPLATE_MAX_WIDTH = 600; // the older template is 874 pt wide
+// The "Booking Link:" card on page 3, in pts from the bottom-left, measured on the artwork.
+const LABEL_RIGHT_EDGE = 106.8; // where the bold label ends
+const LINK_GAP = 6; // space between the label and the link
+const LABEL_BASELINE = 52.1; // the label's text line
+const CARD_INNER_RIGHT = 377.5; // the card's right border is at 389
 const BRAND_BROWN = (0, pdf_lib_1.rgb)(72 / 255, 50 / 255, 42 / 255); // #483229
 const BRAND_GREEN = (0, pdf_lib_1.rgb)(13 / 255, 70 / 255, 61 / 255); // #0d463d
 /**
@@ -316,6 +321,103 @@ function drawFittedLine(page, text, { font, x, y, size, minSize, maxWidth, color
     }
     page.drawText(text, { x, y, size: fontSize, font, color });
     return { size: fontSize, width: font.widthOfTextAtSize(text, fontSize) };
+}
+// ─── the booking link ─────────────────────────────────────────────────────────
+// The link printed after "Booking Link:" must stay inside its card however long
+// it is. It is kept on one line, made smaller until it fits; only when that would
+// get too small is it broken onto a second or third line.
+/**
+ * Breaks a link (it has no spaces) into lines no wider than `maxWidth`. It is cut
+ * after "/", "?", "&", "=", "-", "_" or "." where that is close to the edge, and
+ * anywhere when it is not.
+ */
+function breakLink(text, font, size, maxWidth) {
+    const fits = (value) => font.widthOfTextAtSize(value, size) <= maxWidth;
+    const lines = [];
+    let rest = Array.from(String(text));
+    while (rest.length) {
+        // The longest start of what is left that fits (a binary search: the width only grows).
+        let low = 1;
+        let high = rest.length;
+        while (low < high) {
+            const middle = Math.ceil((low + high) / 2);
+            if (fits(rest.slice(0, middle).join(''))) {
+                low = middle;
+            }
+            else {
+                high = middle - 1;
+            }
+        }
+        let cut = low;
+        if (cut < rest.length) {
+            for (let i = cut; i > Math.floor((cut * 2) / 3); i -= 1) {
+                if (/[/?&=\-_.]/.test(rest[i - 1])) {
+                    cut = i;
+                    break;
+                }
+            }
+        }
+        lines.push(rest.slice(0, cut).join(''));
+        rest = rest.slice(cut);
+    }
+    return lines;
+}
+/**
+ * Chooses how the link is printed: one line at the largest size from `startSize`
+ * down to `singleLineMin` that fits; if none does, several lines (at most
+ * `maxLines`) at the largest size down to `hardMin` that fits. If even that does
+ * not fit (an unrealistically long link), the last line ends with "..." — the
+ * click target still opens the full link.
+ */
+function fitLink(text, font, { maxWidth, startSize, singleLineMin, hardMin, maxLines }) {
+    for (let size = startSize; size >= singleLineMin; size -= 0.25) {
+        if (font.widthOfTextAtSize(text, size) <= maxWidth)
+            return { size, lines: [text] };
+    }
+    for (let size = singleLineMin; size >= hardMin; size -= 0.25) {
+        const lines = breakLink(text, font, size, maxWidth);
+        if (lines.length <= maxLines)
+            return { size, lines };
+    }
+    const lines = breakLink(text, font, hardMin, maxWidth).slice(0, maxLines);
+    let last = lines[lines.length - 1];
+    while (last.length > 1 && font.widthOfTextAtSize(`${last}...`, hardMin) > maxWidth) {
+        last = last.slice(0, -1);
+    }
+    lines[lines.length - 1] = `${last}...`;
+    return { size: hardMin, lines };
+}
+/** Adds a clickable area over a rectangle of the page. */
+function addLinkAnnotation(pdfDoc, page, rect, url) {
+    const linkAnnotation = pdfDoc.context.obj({
+        Type: 'Annot',
+        Subtype: 'Link',
+        Rect: rect,
+        Border: [0, 0, 0],
+        A: { Type: 'Action', S: 'URI', URI: pdf_lib_1.PDFString.of(url) },
+    });
+    const annotRef = pdfDoc.context.register(linkAnnotation);
+    if (page.node.get(pdf_lib_1.PDFName.of('Annots'))) {
+        page.node.lookup(pdf_lib_1.PDFName.of('Annots'), pdf_lib_1.PDFArray).push(annotRef);
+    }
+    else {
+        page.node.set(pdf_lib_1.PDFName.of('Annots'), pdfDoc.context.obj([annotRef]));
+    }
+}
+/**
+ * Prints the link and makes it clickable. One line sits on `baseline`; several
+ * lines are centred around it, so the block stays level with the label.
+ */
+function drawBookingLink(pdfDoc, page, url, { font, color, x, baseline, maxWidth, startSize, singleLineMin, hardMin, maxLines }) {
+    const { size, lines } = fitLink(url, font, { maxWidth, startSize, singleLineMin, hardMin, maxLines });
+    const pitch = size * 1.3;
+    lines.forEach((line, index) => {
+        const y = baseline + ((lines.length - 1) / 2 - index) * pitch;
+        const width = font.widthOfTextAtSize(line, size);
+        page.drawText(line, { x, y, size, font, color });
+        addLinkAnnotation(pdfDoc, page, [x, y - 2, x + width, y + size + 2], url);
+    });
+    return { size, lines };
 }
 /** "2 Adults' Pottery Experience" — who the voucher is for, when that is known. */
 function describeIncludes(guests, audience) {
@@ -365,7 +467,7 @@ async function drawCompactVoucher(pdfDoc, pages, { personalMessage, guests, audi
             font: useBold ? fontBold : font,
             x: x + origin2.x,
             y: y + origin2.y,
-            size: 9.5,
+            size: 9.65, // the size of the template's own example values
             minSize: 6.5,
             maxWidth: FIELD_RIGHT_EDGE - x,
             color: BRAND_BROWN,
@@ -378,36 +480,21 @@ async function drawCompactVoucher(pdfDoc, pages, { personalMessage, guests, audi
     // ── PAGE 3 — clickable booking link after the "Booking Link:" label ─────────
     if (redeemUrl && page3) {
         const origin3 = originOf(page3);
-        const LINK_X = 110.5;
-        const LINK_Y = 52.1;
-        const { size, width } = drawFittedLine(page3, redeemUrl, {
+        // The bold "Booking Link:" label ends at 106.8 pt; the card's inner right
+        // edge is 11 pt inside its border (right border at 389 pt), the same
+        // space the label has on the left. Both were measured on the artwork.
+        const LINK_X = LABEL_RIGHT_EDGE + LINK_GAP;
+        drawBookingLink(pdfDoc, page3, redeemUrl, {
             font,
-            x: LINK_X + origin3.x,
-            y: LINK_Y + origin3.y,
-            size: 7.5,
-            minSize: 4.5,
-            maxWidth: 380 - LINK_X,
             color: BRAND_GREEN,
+            x: LINK_X + origin3.x,
+            baseline: LABEL_BASELINE + origin3.y,
+            maxWidth: CARD_INNER_RIGHT - LINK_X,
+            startSize: 9,
+            singleLineMin: 6.5,
+            hardMin: 4.5,
+            maxLines: 3,
         });
-        const linkAnnotation = pdfDoc.context.obj({
-            Type: 'Annot',
-            Subtype: 'Link',
-            Rect: [
-                LINK_X + origin3.x,
-                LINK_Y + origin3.y - 2,
-                LINK_X + origin3.x + width,
-                LINK_Y + origin3.y + size + 2,
-            ],
-            Border: [0, 0, 0],
-            A: { Type: 'Action', S: 'URI', URI: pdf_lib_1.PDFString.of(redeemUrl) },
-        });
-        const annotRef = pdfDoc.context.register(linkAnnotation);
-        if (page3.node.get(pdf_lib_1.PDFName.of('Annots'))) {
-            page3.node.lookup(pdf_lib_1.PDFName.of('Annots'), pdf_lib_1.PDFArray).push(annotRef);
-        }
-        else {
-            page3.node.set(pdf_lib_1.PDFName.of('Annots'), pdfDoc.context.obj([annotRef]));
-        }
     }
     return hasMessage;
 }
@@ -513,64 +600,27 @@ const generateGiftVoucher = async ({ personalMessage, guests, giftFor, giftValid
     // ── PAGE 3 — clickable booking/redeem link on the "How to redeem" page ──────
     if (redeemUrl && pages.length > 2) {
         const page3 = pages[2];
-        const label = 'Booking Link: ';
-        // Free strip just below the instruction text block (text ends at y≈193).
-        // The pottery images occupy the bottom-left up to x≈330, and the marble
-        // border starts around x≈715 at this height, so the line is anchored at
-        // LINK_X and auto-shrunk to fit LINK_MAX_WIDTH.
-        // const LINK_X = 330;
-        // const LINK_Y = 170;
-        const LINK_X = 194;
+        // The older template: the "Booking Link:" label is part of its artwork, and the
+        // link follows it. The positions below were worked out from a real voucher
+        // (the label ends near 258 pt; the card's right border is near 756 pt), with
+        // a safety margin on the right, so the link stays inside the card.
+        const LEGACY_LINK_X = 266;
+        const LEGACY_CARD_INNER_RIGHT = 736;
         // The page-3 artwork moved down ~17pt when the template's origin offset
         // was corrected, so the link follows it to keep the same visual spot.
-        const LINK_Y = 101;
-        const LINK_MAX_WIDTH = 385;
-        const urlFontSize = 18;
-        let linkFontSize = 56;
-        while (linkFontSize > 9 &&
-            fontBold.widthOfTextAtSize(label, linkFontSize) +
-                font.widthOfTextAtSize(redeemUrl, linkFontSize) >
-                LINK_MAX_WIDTH) {
-            linkFontSize -= 1;
-        }
-        const labelWidth = fontBold.widthOfTextAtSize(label, linkFontSize);
-        const urlWidth = font.widthOfTextAtSize(redeemUrl, linkFontSize);
-        const totalWidth = labelWidth + urlWidth;
-        const linkX = LINK_X;
-        const linkY = LINK_Y;
-        // page3.drawText(label, {
-        //   x: linkX,
-        //   y: linkY,
-        //   size: linkFontSize,
-        //   font: fontBold,
-        //   color: rgb(0.17, 0.17, 0.17),
-        // });
-        page3.drawText(redeemUrl, {
-            x: linkX + labelWidth,
-            y: linkY,
-            // size: linkFontSize,
-            size: urlFontSize,
+        const LEGACY_LINK_Y = 101;
+        drawBookingLink(pdfDoc, page3, redeemUrl, {
             font,
             // Brand green (#0d463d), matching the logo.
             color: (0, pdf_lib_1.rgb)(13 / 255, 70 / 255, 61 / 255),
+            x: LEGACY_LINK_X,
+            baseline: LEGACY_LINK_Y,
+            maxWidth: LEGACY_CARD_INNER_RIGHT - LEGACY_LINK_X,
+            startSize: 18,
+            singleLineMin: 9,
+            hardMin: 6,
+            maxLines: 3,
         });
-        // Link annotation so the whole line is clickable in PDF viewers.
-        const linkAnnotation = pdfDoc.context.obj({
-            Type: 'Annot',
-            Subtype: 'Link',
-            Rect: [linkX, linkY - 5, linkX + totalWidth, linkY + linkFontSize + 4],
-            Border: [0, 0, 0],
-            A: { Type: 'Action', S: 'URI', URI: pdf_lib_1.PDFString.of(redeemUrl) },
-        });
-        const annotRef = pdfDoc.context.register(linkAnnotation);
-        const existingAnnots = page3.node.get(pdf_lib_1.PDFName.of('Annots'));
-        if (existingAnnots) {
-            const annotsArray = page3.node.lookup(pdf_lib_1.PDFName.of('Annots'), pdf_lib_1.PDFArray);
-            annotsArray.push(annotRef);
-        }
-        else {
-            page3.node.set(pdf_lib_1.PDFName.of('Annots'), pdfDoc.context.obj([annotRef]));
-        }
     }
     return finishVoucher(pdfDoc, hasMessage);
 };
@@ -580,3 +630,5 @@ exports.wrapText = wrapText;
 exports.VOUCHER_MESSAGE_MAX_LENGTH = VOUCHER_MESSAGE_MAX_LENGTH;
 exports.describeIncludes = describeIncludes;
 exports.formatValidUntil = formatValidUntil;
+exports.fitLink = fitLink;
+exports.breakLink = breakLink;

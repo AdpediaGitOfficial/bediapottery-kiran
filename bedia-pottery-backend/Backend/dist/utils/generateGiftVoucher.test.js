@@ -440,3 +440,100 @@ describeWithFont('generateGiftVoucher — the message page artwork (red bow and 
         expect(result.pageCount).toBe(3);
     });
 });
+const { fitLink, breakLink } = require("./generateGiftVoucher");
+describe('fitLink — the booking link stays inside its card', () => {
+    // 0.5 × the size per character: a size-10 line of 40 characters is 200 pt wide.
+    const opts = { maxWidth: 200, startSize: 10, singleLineMin: 6, hardMin: 4, maxLines: 3 };
+    it('keeps a short link on one line at the starting size', () => {
+        expect(fitLink('https://x.ae/a', fakeFont, opts)).toEqual({ size: 10, lines: ['https://x.ae/a'] });
+    });
+    it('makes a longer link smaller before it breaks it', () => {
+        const url = `https://x.ae/${'a'.repeat(52)}`; // 65 chars: 200 / (65 × 0.5) ≈ 6.15
+        const result = fitLink(url, fakeFont, opts);
+        expect(result.lines).toEqual([url]);
+        expect(result.size).toBeLessThan(10);
+        expect(result.size).toBeGreaterThanOrEqual(6);
+        expect(fakeFont.widthOfTextAtSize(url, result.size)).toBeLessThanOrEqual(200);
+    });
+    it('breaks a very long link into lines that all fit, without losing a character', () => {
+        const url = `https://x.ae/redeem?ref=${'b'.repeat(150)}`;
+        const result = fitLink(url, fakeFont, opts);
+        expect(result.lines.length).toBeGreaterThan(1);
+        expect(result.lines.length).toBeLessThanOrEqual(3);
+        result.lines.forEach((line) => expect(fakeFont.widthOfTextAtSize(line, result.size)).toBeLessThanOrEqual(200));
+        expect(result.lines.join('')).toBe(url);
+    });
+    it('shortens a link that cannot fit even at the smallest size, still inside the card', () => {
+        const url = `https://x.ae/${'c'.repeat(2000)}`;
+        const result = fitLink(url, fakeFont, opts);
+        expect(result.lines).toHaveLength(3);
+        expect(result.lines[2].endsWith('...')).toBe(true);
+        result.lines.forEach((line) => expect(fakeFont.widthOfTextAtSize(line, result.size)).toBeLessThanOrEqual(200));
+    });
+    it('prefers to break after a separator such as "/" or "&"', () => {
+        const lines = breakLink('https://example.com/redeem?ref=abc&utm=1', fakeFont, 10, 100); // 20 chars a line
+        expect(lines[0].endsWith('/') || lines[0].endsWith('?') || lines[0].endsWith('.')).toBe(true);
+        expect(lines.join('')).toBe('https://example.com/redeem?ref=abc&utm=1');
+    });
+});
+describeWithFont('generateGiftVoucher — the booking link on both template sizes', () => {
+    const { PDFName } = require('pdf-lib');
+    let workDir;
+    const standIn = async (file, width, height) => {
+        const template = await PDFDocument.create();
+        for (let i = 0; i < 3; i += 1)
+            template.addPage([width, height]);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, await template.save());
+    };
+    const base = { guests: '1', audience: 'Kids', validUntil: new Date('2027-10-16T08:00:00Z'), voucherCode: 'BP966FD45A', clayType: 'Ceramic Clay' };
+    const urls = {
+        'a short link': 'https://bediapottery.ae/redeem?ref=abc',
+        'a real link': 'https://bediapottery.ae/redeem?ref=6b19a760d5c9689b0682c072',
+        'a 150-character link': `https://bediapottery.ae/redeem?ref=6b19a760d5c9689b0682c072&utm_source=email&utm_medium=gift&token=${'a1b2c3d4'.repeat(5)}`,
+        'a 300-character link': `https://bediapottery.ae/redeem?ref=6b19a760d5c9689b0682c072&token=${'x9Yz'.repeat(60)}`,
+    };
+    beforeEach(() => {
+        workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'voucher-link-test-'));
+        jest.spyOn(process, 'cwd').mockReturnValue(workDir);
+        jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+        fs.mkdirSync(path.join(workDir, 'assets/voucher/fonts'), { recursive: true });
+        fs.copyFileSync(FONT_PATH, path.join(workDir, 'assets/voucher/fonts/Alata-Regular.ttf'));
+    });
+    afterEach(() => {
+        jest.restoreAllMocks();
+        fs.rmSync(workDir, { recursive: true, force: true });
+    });
+    /** The click areas on the last page, as [x1, y1, x2, y2]. */
+    const clickAreas = async (result) => {
+        const pdf = await PDFDocument.load(fs.readFileSync(result.outputPath));
+        const page = pdf.getPages()[pdf.getPageCount() - 1];
+        const annots = page.node.lookup(PDFName.of('Annots'));
+        return annots.asArray().map((ref) => pdf.context.lookup(ref).lookup(PDFName.of('Rect')).asArray().map((n) => n.asNumber()));
+    };
+    describe.each(Object.entries(urls))('on the new (419 pt) template with %s', (_label, redeemUrl) => {
+        it('stays between the label and the right border of the card, on every line', async () => {
+            await standIn(path.join(workDir, 'assets/voucher/gift-voucher-template.pdf'), 419.25, 297.75);
+            const areas = await clickAreas(await generateGiftVoucher({ ...base, redeemUrl }));
+            expect(areas.length).toBeGreaterThanOrEqual(1);
+            expect(areas.length).toBeLessThanOrEqual(3);
+            areas.forEach(([x1, y1, x2, y2]) => {
+                expect(x1).toBeGreaterThanOrEqual(112); // after the bold "Booking Link:" label (ends at 106.8)
+                expect(x2).toBeLessThanOrEqual(377.5 + 0.01); // inside the card (right border at 389)
+                expect(y1).toBeGreaterThan(32.25); // inside the card (bottom border)
+                expect(y2).toBeLessThan(77.25); // inside the card (top border)
+            });
+        });
+    });
+    describe.each(Object.entries(urls))('on the older (874 pt) template with %s', (_label, redeemUrl) => {
+        it('stays inside the card on every line', async () => {
+            await standIn(path.join(workDir, 'assets/voucher/gift-voucher-template.pdf'), 874, 621);
+            const areas = await clickAreas(await generateGiftVoucher({ ...base, redeemUrl }));
+            expect(areas.length).toBeGreaterThanOrEqual(1);
+            areas.forEach(([x1, , x2]) => {
+                expect(x1).toBeGreaterThanOrEqual(266);
+                expect(x2).toBeLessThanOrEqual(736 + 0.01);
+            });
+        });
+    });
+});
