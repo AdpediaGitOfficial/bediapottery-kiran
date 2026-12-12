@@ -16,6 +16,7 @@ const clientLogos = [
   // --- Your Prioritized Order ---
   { name: "LinkedIn", src: "/images/clients/LinkedIn.png" },
   { name: "EY", src: "/images/clients/ey.png" },
+  { name: "Unilever", src: "/images/clients/unilever.svg" },
   { name: "Caterpillar", src: "/images/clients/caterpillar.png" },
   { name: "Sephora", src: "/images/clients/sephora.png" },
   { name: "kayali", src: "/images/clients/kayali.jpeg" },
