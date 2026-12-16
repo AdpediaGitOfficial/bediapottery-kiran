@@ -100,14 +100,31 @@ export default function CancellationPage() {
             </section>
 
             <section>
-              <Content className="font-semibold text-xl mb-4">7. Promotional Bookings</Content>
+              <Content className="font-semibold text-xl mb-4">7. Corporate Events &amp; Group Bookings</Content>
+              <Content>
+                Corporate events, private group workshops, team-building sessions, birthday parties, and other group bookings are subject to special booking and cancellation conditions.
+              </Content>
+              <ul className="list-disc pl-6 space-y-3">
+                <li>The final quoted price, once confirmed and accepted by the participant or booking representative, shall be considered final and non-refundable.</li>
+                <li>As such bookings involve the exclusive or dedicated reservation of studio space, instructors, materials, equipment, and other resources for the confirmed group, the Studio commits its facilities and resources based on the agreed booking arrangements.</li>
+                <li>No refunds, Studio Credit Vouchers, or complimentary rescheduling shall be provided for participant cancellations, reduced group attendance, individual no-shows, or failure of any booked participants to attend.</li>
+                <li>The confirmed booking amount remains payable in full, regardless of the actual number of participants attending, unless otherwise agreed in writing by Bedia Pottery LLC.</li>
+                <li>Any amendments to the booking, including changes to the date, timing, group size, or package, shall be subject to the Studio's prior approval and availability.</li>
+              </ul>
+              <Content>
+                This policy does not limit any rights or remedies available to participants under applicable UAE law.
+              </Content>
+            </section>
+
+            <section>
+              <Content className="font-semibold text-xl mb-4">8. Promotional Bookings</Content>
               <Content>
                 Bookings made under promotional offers, discounted packages, gift vouchers, seasonal campaigns, or special events may be subject to additional conditions and may not qualify for rescheduling or Studio Credit unless expressly stated at the time of booking.
               </Content>
             </section>
 
             <section>
-              <Content className="font-semibold text-xl mb-4">8. General</Content>
+              <Content className="font-semibold text-xl mb-4">9. General</Content>
               <Content>
                 Bedia Pottery LLC reserves the right to assess requests on a case-by-case basis and to make reasonable exceptions where appropriate. Any exception granted on one occasion shall not create an obligation to grant similar exceptions in future.
               </Content>
