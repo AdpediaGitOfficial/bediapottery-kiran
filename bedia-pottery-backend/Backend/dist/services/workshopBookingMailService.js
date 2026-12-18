@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.sendGiftVouchersMail = exports.sendGiftVoucherMail = exports.sendPriveBookingConfirmationMail = exports.sendWorkshopBookingConfirmationMail = void 0;
+const fs_1 = require("fs");
 const mailService_1 = require("./mailService");
 const generateGiftVoucher_1 = require("../utils/generateGiftVoucher");
 const deriveClayType_1 = require("../utils/deriveClayType");
@@ -952,7 +953,84 @@ const sendGiftVouchersMail = async ({ vouchers }) => {
             console.log('PURCHASER EMAIL NOT FOUND, SKIPPING');
             return;
         }
-        const many = list.length > 1;
+        // Mail servers refuse a message whose attachments are too large (Gmail: 25 MB
+        // in all), and a big order has many PDFs, so they go out in as many emails as
+        // it takes to keep each one safely under that. Every email is tried on its
+        // own, so one that fails does not stop the others.
+        const batches = splitIntoEmailBatches(list);
+        let offset = 0;
+        for (let part = 0; part < batches.length; part += 1) {
+            const batch = batches[part];
+            try {
+                await sendGiftVouchersBatch({
+                    list: batch,
+                    recipientEmail,
+                    offset,
+                    totalCount: list.length,
+                    part: part + 1,
+                    parts: batches.length,
+                });
+            }
+            catch (error) {
+                console.error(`GIFT VOUCHER EMAIL SEND FAILED${batches.length > 1 ? ` (email ${part + 1} of ${batches.length})` : ''}:`, error?.message);
+                console.error(error);
+            }
+            offset += batch.length;
+        }
+    }
+    catch (error) {
+        console.error('GIFT VOUCHER EMAIL SEND FAILED:', error?.message);
+        console.error(error);
+    }
+};
+exports.sendGiftVouchersMail = sendGiftVouchersMail;
+/**
+ * The attachments of one gift card email may add up to this much before the next
+ * voucher goes in a new email. Mail is sent with the PDFs encoded (about a third
+ * bigger), so this stays well under Gmail's 25 MB and under the 20 MB that some
+ * other providers allow.
+ */
+const MAX_EMAIL_ATTACHMENT_BYTES = 12 * 1024 * 1024;
+exports.MAX_EMAIL_ATTACHMENT_BYTES = MAX_EMAIL_ATTACHMENT_BYTES;
+const fileSizeOf = (filePath) => {
+    try {
+        return (0, fs_1.statSync)(filePath).size;
+    }
+    catch {
+        return 0; // unreadable here; the send itself reports it
+    }
+};
+/**
+ * Groups vouchers, in order, into emails whose PDFs add up to at most `maxBytes`.
+ * A voucher that is bigger than that on its own still gets an email of its own.
+ */
+const splitIntoEmailBatches = (list, maxBytes = MAX_EMAIL_ATTACHMENT_BYTES, sizeOf = fileSizeOf) => {
+    const batches = [];
+    let current = [];
+    let currentBytes = 0;
+    for (const voucher of list) {
+        const size = sizeOf(voucher.voucherPath);
+        if (current.length > 0 && currentBytes + size > maxBytes) {
+            batches.push(current);
+            current = [];
+            currentBytes = 0;
+        }
+        current.push(voucher);
+        currentBytes += size;
+    }
+    if (current.length > 0)
+        batches.push(current);
+    return batches;
+};
+exports.splitIntoEmailBatches = splitIntoEmailBatches;
+/**
+ * One gift card email: `list` is this email's vouchers, `offset` how many came
+ * before it in the order, `totalCount` the whole order, `part` / `parts` which
+ * email of the order this is.
+ */
+const sendGiftVouchersBatch = async ({ list, recipientEmail, offset, totalCount, part, parts }) => {
+    {
+        const many = totalCount > 1;
         const detailRow = (label, value) => `
                 <tr>
                   <td width="42%" class="row-label text-muted" style="padding:3px 12px 3px 0;color:#4b5563;font-size:13px;vertical-align:top;">${label}</td>
@@ -973,7 +1051,7 @@ const sendGiftVouchersMail = async ({ vouchers }) => {
               <table role="presentation" class="voucher-box" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#ffffff;border:1px solid #e5e7eb;">
                 <tr>
                   <td style="padding:12px 14px;">
-                    ${many ? `<p class="text-strong" style="margin:0 0 6px 0;font-size:13px;font-weight:700;color:#000000;text-transform:uppercase;letter-spacing:0.5px;">Gift voucher ${index + 1} of ${list.length}</p>` : ''}
+                    ${many ? `<p class="text-strong" style="margin:0 0 6px 0;font-size:13px;font-weight:700;color:#000000;text-transform:uppercase;letter-spacing:0.5px;">Gift voucher ${offset + index + 1} of ${totalCount}</p>` : ''}
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                       ${detailRow('Includes', escapeHtml(includes))}
                       ${clay ? detailRow('Clay type', escapeHtml(clay)) : ''}
@@ -1101,7 +1179,7 @@ const sendGiftVouchersMail = async ({ vouchers }) => {
           <tr>
             <td class="px" style="padding:0 30px 12px 30px;">
               <p class="text-strong" style="margin:0;font-size:14px;color:#000000;line-height:1.6;">
-                ${many ? `Please find your ${list.length} gift cards attached, one PDF for each.` : 'Please find the attached gift card.'} We&rsquo;re excited to welcome your loved ones to our studio and promise to offer them the best service and a memorable experience.
+                ${many ? (parts > 1 ? `Your order has ${totalCount} gift cards, so they come in ${parts} emails, one PDF for each card. This is email ${part} of ${parts}.` : `Please find your ${list.length} gift cards attached, one PDF for each.`) : 'Please find the attached gift card.'} We&rsquo;re excited to welcome your loved ones to our studio and promise to offer them the best service and a memorable experience.
               </p>
             </td>
           </tr>
@@ -1203,17 +1281,13 @@ const sendGiftVouchersMail = async ({ vouchers }) => {
   </table>
 </body>
 </html>`;
-        await (0, mailService_1.sendEmail)(recipientEmail, many ? 'Your Bedia Pottery Gift Cards' : 'Your Bedia Pottery Gift Card', 'Gift Card Purchase Confirmation', html, list.map((v, index) => ({
-            filename: many ? `gift-voucher-${index + 1}.pdf` : 'gift-voucher.pdf',
+        const subject = many ? 'Your Bedia Pottery Gift Cards' : 'Your Bedia Pottery Gift Card';
+        await (0, mailService_1.sendEmail)(recipientEmail, parts > 1 ? `${subject} (${part} of ${parts})` : subject, 'Gift Card Purchase Confirmation', html, list.map((v, index) => ({
+            filename: many ? `gift-voucher-${offset + index + 1}.pdf` : 'gift-voucher.pdf',
             path: v.voucherPath,
         })), [process.env.CC_EMAIL], { fromName: mailService_1.POTTERY_MAIL_NAME });
     }
-    catch (error) {
-        console.error('GIFT VOUCHER EMAIL SEND FAILED:', error?.message);
-        console.error(error);
-    }
 };
-exports.sendGiftVouchersMail = sendGiftVouchersMail;
 /** A single voucher, kept for callers that have only one. */
 const sendGiftVoucherMail = async ({ booking, voucherPath, voucherCode }) => sendGiftVouchersMail({ vouchers: [{ booking, voucherPath, voucherCode }] });
 exports.sendGiftVoucherMail = sendGiftVoucherMail;

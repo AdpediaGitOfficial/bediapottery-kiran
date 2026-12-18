@@ -112,6 +112,25 @@ function voucherAssetPath(uploadsRelative, bundledRelative) {
     return path_1.default.join(process.cwd(), 'assets/voucher', bundledRelative);
 }
 /**
+ * The same pages in a new document that holds only what those pages use. Falls
+ * back to the original document, so a voucher is never lost over a tidy-up.
+ */
+async function withoutUnusedObjects(pdfDoc) {
+    try {
+        // pdf-lib's removePage leaves its list of pages out of date, so the pages are
+        // read back from the saved file, which has the page tree as it really is.
+        const current = await pdf_lib_1.PDFDocument.load(await pdfDoc.save());
+        const clean = await pdf_lib_1.PDFDocument.create();
+        const pages = await clean.copyPages(current, current.getPageIndices());
+        pages.forEach((page) => clean.addPage(page));
+        return clean;
+    }
+    catch (error) {
+        console.warn(`Voucher PDF could not be trimmed (${error.message}); it is saved as it is.`);
+        return pdfDoc;
+    }
+}
+/**
  * Removes the empty message card when there is no message, saves the PDF and
  * reports what was made. Shared by both template layouts.
  */
@@ -121,6 +140,10 @@ async function finishVoucher(pdfDoc, hasMessage) {
     if (!hasMessage) {
         pdfDoc.removePage(0);
     }
+    // pdf-lib keeps the artwork of a removed page inside the saved file, which
+    // made every voucher several MB larger (and big orders too large to email).
+    // Copying the pages that are left into a fresh document leaves that behind.
+    pdfDoc = await withoutUnusedObjects(pdfDoc);
     const pdfBytes = await pdfDoc.save();
     const fileName = `voucher-${Date.now()}.pdf`;
     const outputDir = path_1.default.join(process.cwd(), 'uploads/vouchers');

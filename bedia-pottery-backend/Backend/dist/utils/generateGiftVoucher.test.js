@@ -537,3 +537,50 @@ describeWithFont('generateGiftVoucher — the booking link on both template size
         });
     });
 });
+
+describeWithFont('generateGiftVoucher — the size of the file that is emailed', () => {
+    const { PDFName } = require('pdf-lib');
+    const repoAssets = path.join(__dirname, '../../assets/voucher');
+    const MB = 1024 * 1024;
+    let workDir;
+    const base = { guests: '1', audience: 'Kids', validUntil: new Date('2027-10-16T08:00:00Z'), voucherCode: 'BP966FD45A', clayType: 'Ceramic Clay', redeemUrl: 'https://bediapottery.ae/redeem?ref=6b19a760d5c9689b0682c072' };
+    beforeEach(() => {
+        // The artwork that ships with the code, as the server uses it.
+        workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'voucher-size-test-'));
+        jest.spyOn(process, 'cwd').mockReturnValue(workDir);
+        fs.cpSync(repoAssets, path.join(workDir, 'assets/voucher'), { recursive: true });
+    });
+    afterEach(() => {
+        jest.restoreAllMocks();
+        fs.rmSync(workDir, { recursive: true, force: true });
+    });
+    it('the artwork that ships with the code stays small, so a voucher can be emailed', () => {
+        expect(fs.statSync(path.join(repoAssets, 'gift-voucher-template.pdf')).size).toBeLessThan(5 * MB);
+        expect(fs.statSync(path.join(repoAssets, 'gift-message-page.pdf')).size).toBeLessThan(2.5 * MB);
+    });
+    it.each([
+        ['with a message', 'Happy birthday Sara! Love, Adnan', 3],
+        ['without a message', '', 2],
+    ])('a voucher %s is well under 6 MB', async (_label, personalMessage, pages) => {
+        const result = await generateGiftVoucher({ ...base, personalMessage });
+        expect(result.pageCount).toBe(pages);
+        expect(fs.statSync(result.outputPath).size).toBeLessThan(6 * MB);
+    });
+    it('keeps the clickable booking link on the last page after the file is trimmed', async () => {
+        const result = await generateGiftVoucher({ ...base, personalMessage: 'Hello' });
+        const pdf = await PDFDocument.load(fs.readFileSync(result.outputPath));
+        const last = pdf.getPages()[pdf.getPageCount() - 1];
+        const annots = last.node.lookup(PDFName.of('Annots'));
+        expect(annots.asArray()).toHaveLength(1);
+        const action = pdf.context.lookup(annots.asArray()[0]).lookup(PDFName.of('A'));
+        expect(action.lookup(PDFName.of('URI')).decodeText()).toBe(base.redeemUrl);
+    });
+    it('does not keep the artwork of the page that was removed', async () => {
+        const withMessage = await generateGiftVoucher({ ...base, personalMessage: 'Hello' });
+        const without = await generateGiftVoucher({ ...base, personalMessage: '' });
+        // The message page (and the unused template page 1 it replaces) must not add up:
+        // three pages cost about one message page more than two, not two pages more.
+        const extra = fs.statSync(withMessage.outputPath).size - fs.statSync(without.outputPath).size;
+        expect(extra).toBeLessThan(2.5 * MB);
+    });
+});

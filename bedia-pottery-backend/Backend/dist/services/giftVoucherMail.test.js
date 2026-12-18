@@ -87,6 +87,89 @@ describe('gift voucher purchase email', () => {
         expect(html()).toContain('BPCODE0001');
     });
 });
+describe('gift voucher emails for a big order are split so none is too large', () => {
+    const MB = 1024 * 1024;
+    const sizes = (map) => (file) => map[file] ?? 0;
+    const bundle = (n) => Array.from({ length: n }, (_, i) => voucher(i + 1));
+    it('keeps vouchers together while their PDFs fit in one email', () => {
+        const list = bundle(3);
+        const batches = mail.splitIntoEmailBatches(list, 12 * MB, sizes({ '/tmp/voucher-1.pdf': 4 * MB, '/tmp/voucher-2.pdf': 4 * MB, '/tmp/voucher-3.pdf': 4 * MB }));
+        expect(batches.map((b) => b.length)).toEqual([3]);
+    });
+    it('starts a new email when the next PDF would go over the limit, keeping the order', () => {
+        const list = bundle(5);
+        const batches = mail.splitIntoEmailBatches(list, 12 * MB, () => 5 * MB);
+        expect(batches.map((b) => b.map((v) => v.voucherCode))).toEqual([
+            ['BPCODE0001', 'BPCODE0002'],
+            ['BPCODE0003', 'BPCODE0004'],
+            ['BPCODE0005'],
+        ]);
+    });
+    it('a voucher bigger than the limit on its own still gets an email', () => {
+        const batches = mail.splitIntoEmailBatches(bundle(2), 12 * MB, () => 20 * MB);
+        expect(batches.map((b) => b.length)).toEqual([1, 1]);
+    });
+    it('a file that cannot be read counts as zero and never blocks the order', () => {
+        expect(mail.splitIntoEmailBatches(bundle(3), 12 * MB, () => 0).map((b) => b.length)).toEqual([3]);
+    });
+    it('the limit leaves room: 12 MB of PDFs is about 16 MB in the email, under 20 MB', () => {
+        expect(mail.MAX_EMAIL_ATTACHMENT_BYTES * 4 / 3).toBeLessThan(20 * MB);
+    });
+    describe('sending', () => {
+        const fs = require('fs');
+        const os = require('os');
+        const path = require('path');
+        let dir;
+        let paths;
+        const make = (count, bytes) => {
+            dir = fs.mkdtempSync(path.join(os.tmpdir(), 'voucher-mail-test-'));
+            paths = Array.from({ length: count }, (_, i) => {
+                const file = path.join(dir, `v${i + 1}.pdf`);
+                fs.writeFileSync(file, Buffer.alloc(bytes));
+                return file;
+            });
+            return paths.map((file, i) => voucher(i + 1, { voucherPath: file }));
+        };
+        afterEach(() => {
+            if (dir)
+                fs.rmSync(dir, { recursive: true, force: true });
+            dir = undefined;
+            jest.spyOn(console, 'error').mockRestore?.();
+        });
+        it('two 7 MB vouchers go as two emails, each with one PDF, numbered 1 of 2 and 2 of 2', async () => {
+            await mail.sendGiftVouchersMail({ vouchers: make(2, 7 * MB) });
+            expect(mailService_1.sendEmail).toHaveBeenCalledTimes(2);
+            const [first, second] = mailService_1.sendEmail.mock.calls;
+            expect(first[0]).toBe('sara@example.com');
+            expect(second[0]).toBe('sara@example.com');
+            expect(first[1]).toBe('Your Bedia Pottery Gift Cards (1 of 2)');
+            expect(second[1]).toBe('Your Bedia Pottery Gift Cards (2 of 2)');
+            expect(first[4]).toEqual([{ filename: 'gift-voucher-1.pdf', path: paths[0] }]);
+            expect(second[4]).toEqual([{ filename: 'gift-voucher-2.pdf', path: paths[1] }]);
+            expect(first[3]).toContain('Gift voucher 1 of 2');
+            expect(first[3]).toContain('BPCODE0001');
+            expect(first[3]).not.toContain('BPCODE0002');
+            expect(second[3]).toContain('Gift voucher 2 of 2');
+            expect(second[3]).toContain('BPCODE0002');
+            expect(first[3]).toContain('This is email 1 of 2');
+            expect(first[5]).toEqual(['studio@example.com']);
+        });
+        it('small vouchers still go in one email, exactly as before', async () => {
+            await mail.sendGiftVouchersMail({ vouchers: make(3, 1 * MB) });
+            expect(mailService_1.sendEmail).toHaveBeenCalledTimes(1);
+            expect(sent()[1]).toBe('Your Bedia Pottery Gift Cards');
+            expect(sent()[4]).toHaveLength(3);
+        });
+        it('if one email fails the others are still sent', async () => {
+            const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+            mailService_1.sendEmail.mockRejectedValueOnce(new Error('552 too big'));
+            await mail.sendGiftVouchersMail({ vouchers: make(3, 7 * MB) });
+            expect(mailService_1.sendEmail).toHaveBeenCalledTimes(3);
+            expect(error.mock.calls.some((c) => String(c[0]).includes('GIFT VOUCHER EMAIL SEND FAILED (email 1 of 3)'))).toBe(true);
+            error.mockRestore();
+        });
+    });
+});
 describe('standard booking confirmation after a voucher is redeemed', () => {
     const redeemed = {
         order: { orderNumber: 'WB-123', grandTotal: 249 },
