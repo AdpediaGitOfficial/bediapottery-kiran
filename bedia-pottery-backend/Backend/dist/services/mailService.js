@@ -50,48 +50,92 @@ exports.POTTERY_MAIL_NAME = process.env.POTTERY_MAIL_NAME || 'Bediapottery';
 //     throw error;
 //   }
 // };
+/**
+ * Where mail is sent from. When SMTP_HOST, SMTP_USER and SMTP_PASSWORD are all set,
+ * mail goes through that mail server (the IONOS mailbox, e.g. smtp.ionos.com on
+ * port 587, or 465 for SSL). Otherwise, or if they are only partly set, it goes
+ * through Gmail exactly as before.
+ */
+const smtpSettings = () => {
+    const host = (process.env.SMTP_HOST || '').trim();
+    const user = (process.env.SMTP_USER || '').trim();
+    const pass = process.env.SMTP_PASSWORD || '';
+    if (!host && !user && !pass)
+        return null;
+    if (!host || !user || !pass) {
+        console.warn('SMTP settings are incomplete (SMTP_HOST, SMTP_USER and SMTP_PASSWORD are all needed); sending through Gmail.');
+        return null;
+    }
+    const port = Number(process.env.SMTP_PORT) || 587;
+    return { host, port, user, pass, secure: port === 465 };
+};
+exports.smtpSettings = smtpSettings;
+const createGmailTransporter = () => nodemailer_1.default.createTransport({
+    service: 'gmail',
+    auth: {
+        user: configKeys_1.default.CLIENT_MAIL,
+        pass: configKeys_1.default.CLIENT_PASSWORD,
+    },
+    socketTimeout: 60000,
+    logger: true,
+    debug: true,
+});
+const createSmtpTransporter = ({ host, port, secure, user, pass }) => nodemailer_1.default.createTransport({
+    host,
+    port,
+    secure, // true for 465 (SSL); 587 upgrades the connection itself (STARTTLS)
+    auth: { user, pass },
+    // A mail server that is down must not hold up a booking for minutes.
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 60000,
+    logger: true,
+    debug: true,
+});
+/**
+ * Writes down why a send failed. Handing the Error straight to winston's json
+ * format drops `code` and `response`, which are the fields that say why the
+ * server refused it.
+ */
+const logSendError = (error, { to, subject, via }) => {
+    console.error('================ EMAIL ERROR ================');
+    console.error('TO:', to);
+    console.error('SUBJECT:', subject);
+    console.error('VIA:', via);
+    console.error('ERROR MESSAGE:', error?.message);
+    console.error('ERROR CODE:', error?.code);
+    console.error('ERROR COMMAND:', error?.command);
+    console.error('FULL ERROR:', error);
+    console.error('================ EMAIL ERROR END ================');
+    logger_1.default.error('Error sending email', {
+        to,
+        subject,
+        via,
+        errorMessage: error?.message,
+        code: error?.code,
+        command: error?.command,
+        responseCode: error?.responseCode,
+        smtpResponse: error?.response,
+    });
+};
 const sendEmail = async (to, subject, text, html, attachments, cc, options = {}) => {
     console.log('================ EMAIL START ================');
     console.log('TO:', to);
     console.log('SUBJECT:', subject);
     console.log('CLIENT_MAIL:', configKeys_1.default.CLIENT_MAIL);
     console.log('CLIENT_PASSWORD:', configKeys_1.default.CLIENT_PASSWORD ? 'CONFIGURED' : 'MISSING');
-    /////////////// Use for Gmail
-    const transporter = nodemailer_1.default.createTransport({
-        service: 'gmail',
-        auth: {
-            user: configKeys_1.default.CLIENT_MAIL,
-            pass: configKeys_1.default.CLIENT_PASSWORD,
-        },
-        socketTimeout: 60000,
-        logger: true,
-        debug: true,
-    });
-    //Live one
-    // const transporter = nodemailer.createTransport({
-    //   host: process.env.SMTP_HOST,
-    //   port: Number(process.env.SMTP_PORT),
-    //   secure: false, // 587 uses TLS
-    //   auth: {
-    //     user: process.env.SMTP_USER,
-    //     pass: process.env.SMTP_PASSWORD,
-    //   },
-    //   tls: {
-    //     rejectUnauthorized: false,
-    //   },
-    //   socketTimeout: 60000,
-    //   logger: true,
-    //   debug: true,
-    // });
-    try {
-        console.log('Verifying SMTP connection...');
-        await transporter.verify();
-        console.log('SMTP CONNECTION SUCCESSFUL');
+    const smtp = smtpSettings();
+    /** One attempt through one transporter; `via` names it in the log. */
+    const deliver = async ({ transporter, via, fromAddress, unsubscribeAddress, verify }) => {
+        if (verify) {
+            console.log('Verifying SMTP connection...');
+            await transporter.verify();
+            console.log('SMTP CONNECTION SUCCESSFUL');
+        }
         const mailOptions = {
-            //   from: `Bediapottery <${configKeys.CLIENT_MAIL}>`,
             from: {
                 name: options.fromName || process.env.MAIL_NAME,
-                address: process.env.MAIL_FROM,
+                address: fromAddress,
             },
             to,
             cc,
@@ -100,14 +144,15 @@ const sendEmail = async (to, subject, text, html, attachments, cc, options = {})
             html,
             attachments,
             headers: {
-                'List-Unsubscribe': `<mailto:${configKeys_1.default.CLIENT_MAIL}?subject=unsubscribe>`,
+                'List-Unsubscribe': `<mailto:${unsubscribeAddress}?subject=unsubscribe>`,
                 'X-Priority': '3 (Normal)',
                 'X-Mailer': 'Nodemailer',
             },
         };
-        console.log('Sending email...');
+        console.log(`Sending email via ${via}...`);
         const info = await transporter.sendMail(mailOptions);
         console.log('EMAIL SENT SUCCESSFULLY');
+        console.log('VIA:', via);
         console.log('MESSAGE ID:', info.messageId);
         console.log('ACCEPTED:', info.accepted);
         console.log('REJECTED:', info.rejected);
@@ -122,32 +167,59 @@ const sendEmail = async (to, subject, text, html, attachments, cc, options = {})
             rejected: info.rejected,
             envelopeFrom: info?.envelope?.from,
             response: info.response,
+            via,
         });
         console.log('================ EMAIL END ================');
         return info;
+    };
+    if (smtp) {
+        const fromAddress = process.env.MAIL_FROM || smtp.user;
+        if (fromAddress.toLowerCase() !== smtp.user.toLowerCase()) {
+            // Most mail servers refuse a sender that is not the mailbox that logged in.
+            console.warn(`MAIL_FROM (${fromAddress}) is not the SMTP mailbox (${smtp.user}); the mail server may refuse it.`);
+        }
+        try {
+            return await deliver({
+                transporter: createSmtpTransporter(smtp),
+                via: smtp.host,
+                fromAddress,
+                unsubscribeAddress: fromAddress,
+                verify: false, // the send itself reports a bad login; a check first is a second login
+            });
+        }
+        catch (smtpError) {
+            logSendError(smtpError, { to, subject, via: smtp.host });
+            if (String(process.env.SMTP_FALLBACK_TO_GMAIL).toLowerCase() === 'false') {
+                throw smtpError;
+            }
+            console.error(`SENDING THROUGH ${smtp.host} FAILED, TRYING GMAIL INSTEAD`);
+        }
+        try {
+            return await deliver({
+                transporter: createGmailTransporter(),
+                via: 'gmail (fallback)',
+                // Gmail only sends as the account that logged in.
+                fromAddress: configKeys_1.default.CLIENT_MAIL || process.env.MAIL_FROM,
+                unsubscribeAddress: configKeys_1.default.CLIENT_MAIL,
+                verify: true,
+            });
+        }
+        catch (gmailError) {
+            logSendError(gmailError, { to, subject, via: 'gmail (fallback)' });
+            throw gmailError;
+        }
+    }
+    try {
+        return await deliver({
+            transporter: createGmailTransporter(),
+            via: 'gmail',
+            fromAddress: process.env.MAIL_FROM,
+            unsubscribeAddress: configKeys_1.default.CLIENT_MAIL,
+            verify: true,
+        });
     }
     catch (error) {
-        console.error('================ EMAIL ERROR ================');
-        console.error('TO:', to);
-        console.error('SUBJECT:', subject);
-        console.error('ERROR MESSAGE:', error?.message);
-        console.error('ERROR CODE:', error?.code);
-        console.error('ERROR COMMAND:', error?.command);
-        console.error('FULL ERROR:', error);
-        console.error('================ EMAIL ERROR END ================');
-        /**
-         * Handing the Error straight to winston's json format drops `code` and
-         * `response`, which are the fields that say why the server refused it.
-         */
-        logger_1.default.error('Error sending email', {
-            to,
-            subject,
-            errorMessage: error?.message,
-            code: error?.code,
-            command: error?.command,
-            responseCode: error?.responseCode,
-            smtpResponse: error?.response,
-        });
+        logSendError(error, { to, subject, via: 'gmail' });
         throw error;
     }
 };
