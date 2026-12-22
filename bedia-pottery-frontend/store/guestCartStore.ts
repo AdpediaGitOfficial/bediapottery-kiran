@@ -2,6 +2,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { BookingData } from '@/types'
+import { isMergeable } from '@/utils/cartSeats'
 
 export interface GuestCartDisplayInfo {
   workshopTitle: string
@@ -23,9 +24,19 @@ export interface GuestCartItem {
   display: GuestCartDisplayInfo
 }
 
+/**
+ * What `addOrMergeItem` did: put a new line in the cart, grew a line already there,
+ * or refused a repeat that may not be merged (family and event lines).
+ */
+export type AddOrMergeResult =
+  | { status: 'added'; totalPeople: number }
+  | { status: 'merged'; totalPeople: number }
+  | { status: 'duplicate'; totalPeople: number }
+
 interface GuestCartStore {
   items: GuestCartItem[]
   addItem: (item: Omit<GuestCartItem, 'id'>) => boolean
+  addOrMergeItem: (item: Omit<GuestCartItem, 'id'>) => AddOrMergeResult
   removeItem: (index: number) => void
   clearCart: () => void
   getItemCount: () => number
@@ -138,6 +149,66 @@ export const useGuestCartStore = create<GuestCartStore>()(
         dispatchCartUpdated()
 
         return true
+      },
+
+      /**
+       * Like `addItem`, but the same session added again (same workshop, date, time
+       * and clay) grows the line already in the cart instead of being refused: the
+       * guests and the price are added to it. Family and event lines are never
+       * merged, so a repeat of those is still reported as a duplicate.
+       */
+      addOrMergeItem: item => {
+        const newKey = getDuplicateKey(item.bookingData)
+
+        const existingIndex = get().items.findIndex(
+          existingItem =>
+            getDuplicateKey(existingItem.bookingData) === newKey
+        )
+
+        if (existingIndex === -1) {
+          get().addItem(item)
+
+          return {
+            status: 'added',
+            totalPeople: item.bookingData.people,
+          }
+        }
+
+        const existing = get().items[existingIndex]
+
+        if (!isMergeable(item.bookingData)) {
+          return {
+            status: 'duplicate',
+            totalPeople: existing.bookingData.people,
+          }
+        }
+
+        const totalPeople =
+          existing.bookingData.people + item.bookingData.people
+
+        set(state => ({
+          items: state.items.map((existingItem, index) =>
+            index === existingIndex
+              ? {
+                  ...existingItem,
+                  bookingData: {
+                    ...existingItem.bookingData,
+                    people: totalPeople,
+                  },
+                  display: {
+                    ...existingItem.display,
+                    subtotal:
+                      existingItem.display.subtotal +
+                      item.display.subtotal,
+                  },
+                }
+              : existingItem
+          ),
+        }))
+
+        dispatchCartUpdated()
+
+        return { status: 'merged', totalPeople }
       },
 
       removeItem: index => {

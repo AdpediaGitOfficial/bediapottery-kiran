@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, useRef } from "react";
 import { format, isToday } from "date-fns";
 import { useFilteredTimeSlots } from "@/hooks/useFilteredTimeSlots";
 import { useUnavailableSlots } from "@/hooks/useUnavailableSlots";
+import { useCartSeats } from "@/hooks/useCartSeats";
 import { Availability } from "@/types";
 import { WorkshopItem } from "@/services/workshop.service";
 import ProductMedia from "./ProductMedia";
@@ -24,6 +25,7 @@ import { Content, Title } from "../ui";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/authStore";
 import { addToCartOrGuest } from "@/utils/guestCart";
+import { notEnoughSeatsMessage, seatsLeftAfterCart } from "@/utils/cartSeats";
 import MobileQuantityBar from "../common/MobileQuantityBar";
 import CartToast from "../common/CartToast";
 
@@ -70,6 +72,8 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
   const [isQuantityReached, setIsQuantityReached] = useState(false);
   // Counts the adds, so each one shows the message again with a fresh timer.
   const [cartToastKey, setCartToastKey] = useState(0);
+  // Set when the add grew a line already in the cart ("You now have 3 for ...").
+  const [cartToastMessage, setCartToastMessage] = useState<string | undefined>();
   const materialSectionRef = useRef<HTMLDivElement>(null);
   const quantitySectionRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -79,10 +83,20 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
     [product.options, selectedMaterialId],
   );
 
-  const quantityLimit = Math.min(
-    maxQuantity,
-    capacityInfo?.remainingCapacity ?? maxQuantity,
+  // Regular workshops share the room's 12 seats whatever their category, so the
+  // seats this customer's own cart already holds at this time come off what is left.
+  // Events never share their time, so they skip it.
+  const selectedSlot = product.defaultSlots.find((s) => s._id === selectedSlotId);
+  const cartSeats = useCartSeats(
+    selectedDate ? format(selectedDate, "yyyy-MM-dd") : "",
+    selectedSlot,
+    category !== "corporate-events",
   );
+  const seatsLeft = capacityInfo
+    ? seatsLeftAfterCart(capacityInfo.remainingCapacity, cartSeats)
+    : undefined;
+
+  const quantityLimit = Math.min(maxQuantity, seatsLeft ?? maxQuantity);
   const totalPrice = useMemo(() => {
     const unitPrice = selectedMaterial?.price ?? 0;
     return category === "corporate-events"
@@ -109,10 +123,10 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
     quantitySectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   useEffect(() => {
-    if (capacityInfo && quantity > capacityInfo.remainingCapacity) {
-      setQuantity(Math.max(minQuantity, capacityInfo.remainingCapacity));
+    if (seatsLeft !== undefined && quantity > seatsLeft) {
+      setQuantity(Math.max(minQuantity, seatsLeft));
     }
-  }, [capacityInfo, quantity, minQuantity]);
+  }, [seatsLeft, quantity, minQuantity]);
 
   const formattedDate = useMemo(() => {
     return selectedDate ? format(selectedDate, "yyyy-MM-dd") : "";
@@ -152,13 +166,13 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
   };
   useEffect(() => {
     if (
-      capacityInfo &&
-      capacityInfo.remainingCapacity >= minQuantity &&
-      quantity > capacityInfo.remainingCapacity
+      seatsLeft !== undefined &&
+      seatsLeft >= minQuantity &&
+      quantity > seatsLeft
     ) {
-      setQuantity(capacityInfo.remainingCapacity);
+      setQuantity(seatsLeft);
     }
-  }, [capacityInfo, quantity, minQuantity]);
+  }, [seatsLeft, quantity, minQuantity]);
   useEffect(() => {
     const fetchCapacity = async () => {
       if (!selectedDate || !selectedSlotId) {
@@ -268,6 +282,16 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
       return false;
     }
 
+    // The seats this customer's cart already holds at this time are not free any more.
+    if (
+      category !== "corporate-events" &&
+      seatsLeft !== undefined &&
+      peopleCount > seatsLeft
+    ) {
+      setAvailabilityError(notEnoughSeatsMessage(seatsLeft, cartSeats));
+      return false;
+    }
+
     const bookingPayload = {
       workshopId: product._id,
       optionId: selectedMaterialId,
@@ -322,7 +346,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
         : unitPrice * peopleCount;
 
     try {
-      await addToCartOrGuest(
+      const added = await addToCartOrGuest(
         bookingPayload,
         {
           workshopTitle: product.title,
@@ -339,6 +363,13 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
         },
         bookingService,
       );
+      setCartToastMessage(
+        added.merged
+          ? `Added. You now have ${added.totalPeople} for ${product.title}` +
+              ` · ${selectedDate ? format(selectedDate, "d MMM") : ""},` +
+              ` ${selectedSlot?.startTime ?? ""} - ${selectedSlot?.endTime ?? ""}`
+          : undefined,
+      );
       return true;
     } catch (error) {
       setAvailabilityError(
@@ -353,7 +384,7 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
 
   return (
     <section className="bg-secondary-dark min-h-screen lg:py-12 pt-8 pb-0 font-sans text-[#0D463D]">
-      {cartToastKey > 0 && <CartToast key={cartToastKey} onClose={() => setCartToastKey(0)} />}
+      {cartToastKey > 0 && <CartToast key={cartToastKey} message={cartToastMessage} onClose={() => setCartToastKey(0)} />}
       <div className="page-wrapper px-[17px] grid grid-cols-1 lg:grid-cols-2 lg:gap-8  items-stretch">
         <div className="flex flex-col gap-4 h-full">
            <div className="flex flex-col h-full  lg:p-8 lg:pb-0 space-y-6 lg:hidden p-3">
@@ -479,11 +510,26 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                     time slot or date.
                   </p>
                 ) : (
-                  <div className="mt-3 text-sm text-green-700">
+                  <div
+                    className={`mt-3 text-sm ${
+                      seatsLeft === 0 ? "text-red-600" : "text-green-700"
+                    }`}
+                  >
                     <p>
-                      <strong>Available slots:</strong>{" "}
-                      {capacityInfo.remainingCapacity}
+                      <strong>Available slots:</strong> {seatsLeft}
+                      {cartSeats > 0 && (
+                        <span className="ml-2 text-gray-600">
+                          ({cartSeats} already in your cart at this time)
+                        </span>
+                      )}
                     </p>
+                    {seatsLeft === 0 && (
+                      <p className="mt-1">
+                        Your cart already holds all the seats left at this
+                        time. Please choose another time. Seats in a cart are
+                        not reserved until you check out.
+                      </p>
+                    )}
                   </div>
                 ))}
             </div>
@@ -547,6 +593,16 @@ const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
               />
             )}
           </div>
+          {category !== "corporate-events" &&
+            cartSeats > 0 &&
+            seatsLeft !== undefined &&
+            seatsLeft > 0 &&
+            quantity >= seatsLeft && (
+              <p className="text-sm text-[#0D463D]">
+                Only {seatsLeft} {seatsLeft === 1 ? "seat is" : "seats are"} left
+                at this time ({cartSeats} already in your cart).
+              </p>
+            )}
           {/* Booking Actions */}
           {availabilityError && (
             <p className="text-sm text-red-600">{availabilityError}</p>

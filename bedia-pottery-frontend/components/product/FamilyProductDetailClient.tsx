@@ -4,6 +4,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { format } from 'date-fns'
 import { useFilteredTimeSlots } from '@/hooks/useFilteredTimeSlots'
 import { useUnavailableSlots } from '@/hooks/useUnavailableSlots'
+import { useCartSeats } from '@/hooks/useCartSeats'
 import { Availability } from '@/types'
 import { WorkshopItem } from '@/services/workshop.service'
 import ProductMedia from './ProductMedia'
@@ -20,6 +21,7 @@ import { Content, Title } from '../ui'
 import { useRouter } from "next/navigation"
 import { useAuthStore } from "@/store/authStore"
 import { addToCartOrGuest } from "@/utils/guestCart"
+import { notEnoughSeatsMessage, seatsLeftAfterCart } from "@/utils/cartSeats"
 import MobileQuantityBar from '../common/MobileQuantityBar'
 import CartToast from '../common/CartToast'
 
@@ -107,7 +109,18 @@ const FamilyProductDetailClient: React.FC<ProductDetailClientProps> = ({
   )
 
   const totalGuests = quantity + childCount
-  const quantityLimit = Math.max(capacityInfo?.remainingCapacity ?? 12, 0)
+
+  // Regular workshops share the room's 12 seats whatever their category, so the
+  // seats this customer's own cart already holds at this time come off what is left.
+  const selectedSlot = product.defaultSlots.find((s) => s._id === selectedSlotId)
+  const cartSeats = useCartSeats(
+    selectedDate ? format(selectedDate, 'yyyy-MM-dd') : '',
+    selectedSlot
+  )
+  const seatsLeft = capacityInfo
+    ? seatsLeftAfterCart(capacityInfo.remainingCapacity, cartSeats)
+    : undefined
+  const quantityLimit = Math.max(seatsLeft ?? 12, 0)
 
   const validateSelection = () => {
     let isValid = true
@@ -256,6 +269,12 @@ const FamilyProductDetailClient: React.FC<ProductDetailClientProps> = ({
 
     setAvailabilityError('')
 
+    // The seats this customer's cart already holds at this time are not free any more.
+    if (seatsLeft !== undefined && totalGuests > seatsLeft) {
+      setAvailabilityError(notEnoughSeatsMessage(seatsLeft, cartSeats))
+      return false
+    }
+
     const bookingPayload = {
       bookingType: "pottery" as const,
       workshopType: "family" as const,
@@ -323,7 +342,7 @@ const FamilyProductDetailClient: React.FC<ProductDetailClientProps> = ({
     !selectedDate ||
     !selectedSlotId ||
     totalGuests <= 0 ||
-    (capacityInfo?.remainingCapacity !== undefined && totalGuests > capacityInfo.remainingCapacity)
+    (seatsLeft !== undefined && totalGuests > seatsLeft)
 
   const uniqueMaterials = product?.options?.filter(option =>
     !option.title.toLowerCase().includes('extra child') &&
@@ -453,10 +472,26 @@ const FamilyProductDetailClient: React.FC<ProductDetailClientProps> = ({
                     Sorry, this time slot is unavailable. Please select another time slot or date.
                   </p>
                 ) : (
-                  <div className="mt-3 text-sm text-green-700">
+                  <div
+                    className={`mt-3 text-sm ${
+                      seatsLeft === 0 ? 'text-red-600' : 'text-green-700'
+                    }`}
+                  >
                     <p>
-                      <strong>Available slots:</strong> {capacityInfo.remainingCapacity}
+                      <strong>Available slots:</strong> {seatsLeft}
+                      {cartSeats > 0 && (
+                        <span className="ml-2 text-gray-600">
+                          ({cartSeats} already in your cart at this time)
+                        </span>
+                      )}
                     </p>
+                    {seatsLeft === 0 && (
+                      <p className="mt-1">
+                        Your cart already holds all the seats left at this time.
+                        Please choose another time. Seats in a cart are not reserved
+                        until you check out.
+                      </p>
+                    )}
                   </div>
                 )
               )}

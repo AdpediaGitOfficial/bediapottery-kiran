@@ -10,6 +10,14 @@ import {
 } from '@/store/guestCartStore'
 import { DEFAULT_VAT_RATE } from '@/utils/cartTotals'
 import { slotsOverlap } from '@/utils/slotTimes'
+import {
+  isEventLine,
+  isMergeable,
+  isRegularLine,
+  notEnoughSeatsMessage,
+  seatsHeldInCart,
+  STANDARD_SLOT_CAPACITY,
+} from '@/utils/cartSeats'
 
 const inFlightBookingKeys = new Set<string>()
 
@@ -206,12 +214,24 @@ interface TimedCartLine {
   startTime?: string
   endTime?: string
   bookingType?: string
+  workshopType?: string
+  people?: number
+}
+
+/** What adding to the cart did: a new line, or more guests on a line already there. */
+export interface AddToCartResult {
+  merged: boolean
+  /** Guests on the line after this add. */
+  totalPeople: number
 }
 
 /**
- * One booking owns a time window, so a cart cannot hold two different sessions at
- * overlapping times on the same day: the checkout would refuse it. Lines for the
- * same session (same workshop and slot) belong together, and gifts have no time.
+ * The studio is one room. Regular workshops (Kids, Adults, Family) may share a time
+ * and the room's 12 seats, so two of them at overlapping times are fine here (the seat
+ * total is checked separately). An EVENT needs the time to itself, so a cart cannot
+ * hold an event and any other session at overlapping times on the same day: the
+ * checkout would refuse it. Lines for the same session (same workshop and slot)
+ * belong together, and gifts have no time.
  * Returns the line the new one clashes with, if any.
  */
 function findOverlappingSession<T extends TimedCartLine>(
@@ -232,8 +252,46 @@ function findOverlappingSession<T extends TimedCartLine>(
       String(line.slotId ?? '') === candidateSlot
     if (sameSession) return false
 
+    // Two regular workshops share the room; only an event excludes everything else.
+    if (!isEventLine(line) && !isEventLine(candidate)) return false
+
     return slotsOverlap(line, candidate)
   })
+}
+
+/**
+ * Regular workshops at overlapping times share 12 seats, so what the cart already
+ * holds there counts against the new line. Returns the message to show when the new
+ * line does not fit, or null when it does.
+ */
+function findSeatShortage(
+  existing: TimedCartLine[],
+  candidate: TimedCartLine
+): string | null {
+  if (!isRegularLine(candidate)) return null
+
+  const held = seatsHeldInCart(existing, candidate)
+  const left = Math.max(0, STANDARD_SLOT_CAPACITY - held)
+
+  return Number(candidate.people) > left
+    ? notEnoughSeatsMessage(left, held)
+    : null
+}
+
+/**
+ * The lines in the customer's cart that have a date and time: the server cart when
+ * they are signed in, the browser cart otherwise. Used to count the seats the cart
+ * already holds, so a page can show how many are really left.
+ */
+export async function getCartLinesForSeats(): Promise<TimedCartLine[]> {
+  const { user } = useAuthStore.getState()
+
+  if (!user?.token || !user?.userId) {
+    return useGuestCartStore.getState().items.map(item => item.bookingData)
+  }
+
+  const cart = await getCartData()
+  return cart.flatMap(cartData => cartData.items ?? [])
 }
 
 function overlapMessage(line: TimedCartLine): string {
@@ -248,7 +306,7 @@ export async function addToCartOrGuest(
   bookingData: Omit<BookingData, 'userId'>,
   display: GuestCartDisplayInfo,
   bookingService = new BookingService()
-): Promise<void> {
+): Promise<AddToCartResult> {
   const { user } = useAuthStore.getState()
 
   const bookingKey = getBookingKey(bookingData)
@@ -267,20 +325,31 @@ export async function addToCartOrGuest(
       throw new Error(overlapMessage(clash))
     }
 
+    const shortage = findSeatShortage(
+      useGuestCartStore.getState().items.map(item => item.bookingData),
+      bookingData
+    )
+    if (shortage) {
+      throw new Error(shortage)
+    }
+
     const added = useGuestCartStore
       .getState()
-      .addItem({
+      .addOrMergeItem({
         bookingData,
         display,
       })
 
-    if (!added) {
+    if (added.status === 'duplicate') {
       throw new Error(
         'This workshop is already in your cart for the selected date and time.'
       )
     }
 
-    return
+    return {
+      merged: added.status === 'merged',
+      totalPeople: added.totalPeople,
+    }
   }
 
   /**
@@ -312,12 +381,15 @@ export async function addToCartOrGuest(
      * ============================
      * CHECK DUPLICATE
      * ============================
+     * The same session added again grows the line already there (the server
+     * merges the same workshop, slot and clay). Only family and event lines,
+     * which are never merged, refuse a repeat.
      */
-    const isDuplicate = existingItems.some(existingItem =>
+    const sameSessionItems = existingItems.filter(existingItem =>
       isSameBooking(existingItem, bookingData)
     )
 
-    if (isDuplicate) {
+    if (sameSessionItems.length > 0 && !isMergeable(bookingData)) {
       throw new Error(
         'This workshop is already in your cart for the selected date and time.'
       )
@@ -327,6 +399,16 @@ export async function addToCartOrGuest(
     if (clash) {
       throw new Error(overlapMessage(clash))
     }
+
+    const shortage = findSeatShortage(existingItems, bookingData)
+    if (shortage) {
+      throw new Error(shortage)
+    }
+
+    const mergedLine = sameSessionItems.find(
+      existingItem =>
+        String(existingItem.optionId) === String(bookingData.optionId)
+    )
 
     /**
      * ============================
@@ -346,6 +428,11 @@ export async function addToCartOrGuest(
       ...cleanedBookingData,
       userId: user.userId,
     } as BookingData)
+
+    return {
+      merged: Boolean(mergedLine),
+      totalPeople: (mergedLine?.people ?? 0) + bookingData.people,
+    }
   } finally {
     inFlightBookingKeys.delete(bookingKey)
   }
