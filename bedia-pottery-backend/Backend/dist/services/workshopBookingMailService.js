@@ -134,7 +134,7 @@ const buildPaymentRows = ({ order, bookingsData, row, summaryOnly = false }) => 
     }
     return lines.join('');
 };
-const sendWorkshopBookingConfirmationMail = async ({ order, bookingsData, to, cc, voucherCode }) => {
+const sendWorkshopBookingConfirmationMail = async ({ order, bookingsData, to, cc, voucherCode, saleReference }) => {
     try {
         console.log('WORKSHOP EMAIL FUNCTION STARTED');
         console.log('ORDER:', order?._id);
@@ -392,6 +392,10 @@ const sendWorkshopBookingConfirmationMail = async ({ order, bookingsData, to, cc
                 ${voucherCode ? `<tr>
                   <td width="45%" class="row-label text-strong" style="padding:3px 15px 3px 0;color:#000000;vertical-align:top;">Voucher Code</td>
                   <td align="left" class="row-value text-strong" style="word-break:break-word;padding:3px 0;color:#000000;font-weight:700;vertical-align:top;">${escapeHtml(voucherCode)}</td>
+                </tr>` : ''}
+                ${voucherCode && saleReference ? `<tr>
+                  <td width="45%" class="row-label text-strong" style="padding:3px 15px 3px 0;color:#000000;vertical-align:top;">Original sale reference</td>
+                  <td align="left" class="row-value text-strong" style="word-break:break-word;padding:3px 0;color:#000000;font-weight:500;vertical-align:top;">${escapeHtml(saleReference)}</td>
                 </tr>` : ''}
                 ${amountRow}
               </table>

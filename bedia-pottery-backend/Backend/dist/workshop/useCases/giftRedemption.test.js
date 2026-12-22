@@ -29,6 +29,9 @@ jest.mock('../../config/stripe', () => ({ stripe: {} }));
 jest.mock('../../services/workshopBookingMailService', () => ({
     sendWorkshopBookingConfirmationMail: jest.fn().mockResolvedValue(undefined),
 }));
+jest.mock('../../services/giftRedemptionMailService', () => ({
+    sendGiftRedeemedNotifications: jest.fn().mockResolvedValue({ admin: true, buyer: true }),
+}));
 jest.mock('../../studio/useCases/blockedTimeUseCase', () => ({
     assertSlotNotBlocked: jest.fn().mockResolvedValue(undefined),
 }));
@@ -80,6 +83,7 @@ const workshopUseCase_1 = require("./workshopUseCase");
 const { SLOT_UNAVAILABLE_REASON } = require("../../utils/slotCapacity");
 const workshopRepo_1 = require("../repos/workshopRepo");
 const mail = require("../../services/workshopBookingMailService");
+const redeemedMail = require("../../services/giftRedemptionMailService");
 const PURCHASE_ID = '6a8d776872270315b88c5f01';
 const WORKSHOP_ID = '6a8d776872270315b88c5000';
 const SLOT_ID = '6a8d776872270315b88c5dde';
@@ -209,17 +213,87 @@ describe('redeeming a gift voucher makes a second booking', () => {
         expect(result.bookingNumber).toBe(sessions()[0].bookingNumber);
         expect(result.voucherBookingNumber).toBe('WB-111-1');
     });
-    it('emails the recipient about the session, copying the buyer and the studio', async () => {
+    it('emails the recipient about the session, copying only the studio (never the buyer)', async () => {
         await (0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request());
         expect(mail.sendWorkshopBookingConfirmationMail).toHaveBeenCalledTimes(1);
         const call = mail.sendWorkshopBookingConfirmationMail.mock.calls[0][0];
         expect(call.to).toBe('sonia@example.com');
-        expect(call.cc).toEqual(['buyer@example.com', 'studio@example.com']);
+        // The confirmation shows the recipient's phone and email, so the buyer is not copied.
+        expect(call.cc).toEqual(['studio@example.com']);
+        expect(JSON.stringify(call)).not.toContain('buyer@example.com');
         expect(call.bookingsData[0].booking._id).toBe(sessions()[0]._id);
         expect(call.order.orderNumber).toBe(sessions()[0].bookingNumber);
         expect(call.order.grandTotal).toBe(493.5);
-        // The confirmation shows which voucher paid for the session.
+        // The confirmation shows which voucher paid for the session, and the sale it came from.
         expect(call.voucherCode).toBe(CODE);
+        expect(call.saleReference).toBe('WB-111-1');
+    });
+});
+describe('telling the studio and the buyer', () => {
+    it('hands the sale, the new session, the workshop and the voucher to the notifications', async () => {
+        await (0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request());
+        expect(redeemedMail.sendGiftRedeemedNotifications).toHaveBeenCalledTimes(1);
+        const call = redeemedMail.sendGiftRedeemedNotifications.mock.calls[0][0];
+        expect(call.voucherCode).toBe(CODE);
+        expect(call.purchase._id).toBe(PURCHASE_ID);
+        expect(call.session._id).toBe(sessions()[0]._id);
+        expect(call.workshop.title).toBe('Pottery Wheel Workshop');
+        expect(call.slot.startTime).toBe('6:00 PM');
+    });
+    it('still sends them when the recipient gave no email (the buyer gets the confirmation then)', async () => {
+        mockStore.bookings = [makePurchase({ giftDetails: { voucherCode: CODE } })];
+        await (0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request({ recipientEmail: '' }));
+        expect(redeemedMail.sendGiftRedeemedNotifications).toHaveBeenCalledTimes(1);
+    });
+    it('a failing notification never fails the redemption', async () => {
+        redeemedMail.sendGiftRedeemedNotifications.mockRejectedValueOnce(new Error('smtp down'));
+        await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request())).resolves.toHaveProperty('bookingNumber');
+        redeemedMail.sendGiftRedeemedNotifications.mockImplementationOnce(() => {
+            throw new Error('sync boom');
+        });
+        mockStore.bookings = [makePurchase()];
+        await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request())).resolves.toHaveProperty('bookingNumber');
+    });
+    it('sends nothing when the redemption is refused', async () => {
+        await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request({ voucherCode: 'WRONG' }))).rejects.toBeTruthy();
+        mockStore.studio = [held('events', 14, EVENT_6PM)];
+        await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request())).rejects.toBeTruthy();
+        expect(redeemedMail.sendGiftRedeemedNotifications).not.toHaveBeenCalled();
+    });
+    it('sends nothing when a racing booking takes the seats and the voucher is given back', async () => {
+        mockStore.racers = [held('pottery', 11, REGULAR_6PM)];
+        await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request())).rejects.toBeTruthy();
+        expect(redeemedMail.sendGiftRedeemedNotifications).not.toHaveBeenCalled();
+    });
+    it('sends them once for two requests at the same moment', async () => {
+        await Promise.allSettled([
+            (0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request()),
+            (0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request()),
+        ]);
+        expect(redeemedMail.sendGiftRedeemedNotifications).toHaveBeenCalledTimes(1);
+    });
+});
+describe('the session booking records the voucher and the recipient\'s own contact', () => {
+    it('saves the voucher code, and the email and phone the recipient typed', async () => {
+        await (0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request());
+        const gift = sessions()[0].giftDetails;
+        expect(gift.voucherCode).toBe(CODE);
+        expect(gift.giftEmail).toBe('sonia@example.com');
+        expect(gift.giftPhone).toBe('+971555555555');
+        // The buyer's own entry stays on the voucher booking.
+        expect(purchase().giftDetails.giftEmail).toBe('saved@example.com');
+    });
+    it('falls back to what the buyer entered when the recipient left them out', async () => {
+        await (0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request({ recipientEmail: undefined, recipientPhone: undefined }));
+        const gift = sessions()[0].giftDetails;
+        expect(gift.giftEmail).toBe('saved@example.com');
+        expect(gift.giftPhone).toBe('+971500000001');
+    });
+    it('cannot be found as a voucher itself, so it cannot be redeemed twice through the session', async () => {
+        await (0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request());
+        const session = sessions()[0];
+        await expect((0, workshopUseCase_1.confirmGiftRedemptionUseCase)(request({ bookingId: session._id }))).rejects.toBeTruthy();
+        expect(sessions()).toHaveLength(1);
     });
 });
 describe('the booking it creates', () => {

@@ -197,6 +197,9 @@ const getWorkshopBookings = async (req, res) => {
             paymentStatus: req.query.paymentStatus,
             startDate: req.query.startDate,
             endDate: req.query.endDate,
+            // e.g. giftStatus=redeemed lists the vouchers (and sessions) that were redeemed.
+            bookingType: req.query.bookingType,
+            giftStatus: req.query.giftStatus,
         };
         const limit = parseInt(req.query.limit) || 10;
         const page = parseInt(req.query.page) || 1;

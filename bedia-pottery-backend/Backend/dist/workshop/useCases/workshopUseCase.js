@@ -19,6 +19,7 @@ const jobApplicationRepo_1 = require("../../careers/repos/jobApplicationRepo");
 const categoryRepo_1 = require("../../category/repos/categoryRepo");
 const stripe_1 = require("../../config/stripe");
 const workshopBookingMailService_1 = require("../../services/workshopBookingMailService");
+const giftRedemptionMailService_1 = require("../../services/giftRedemptionMailService");
 const potteryTrackingUseCase_1 = require("./potteryTrackingUseCase");
 const blockedTimeUseCase_1 = require("../../studio/useCases/blockedTimeUseCase");
 const orderOwner_1 = require("../../utils/orderOwner");
@@ -1654,8 +1655,13 @@ const buildGiftSessionBooking = ({ purchase, slot, bookingDate, slotId, recipien
         giftStatus: 'redeemed',
         giftDetails: {
             recipientName: fullName || gift.recipientName,
-            giftEmail: gift.giftEmail,
-            giftPhone: gift.giftPhone,
+            // What the recipient typed on the redeem page, so the booking shows the
+            // contact the studio should use; the voucher's own booking keeps what the
+            // buyer entered.
+            giftEmail: recipient.recipientEmail || gift.giftEmail,
+            giftPhone: recipient.recipientPhone || gift.giftPhone,
+            // Which voucher paid for this session.
+            voucherCode: gift.voucherCode,
             giftFor: gift.giftFor,
             occasion: gift.occasion,
             personalMessage: gift.personalMessage,
@@ -1749,17 +1755,17 @@ const confirmGiftRedemptionUseCase = async (data) => {
         throw error;
     }
     const updatedBooking = sessionBooking;
-    // Notify the recipient (if we have their email) and the buyer that the gift
-    // is now a confirmed, scheduled booking. The mail service swallows its own
-    // errors, so a mail failure never blocks the redemption.
+    // Notify the recipient (if we have their email) that the gift is now a confirmed,
+    // scheduled booking. The mail service swallows its own errors, so a mail failure
+    // never blocks the redemption. The buyer is not copied on it: it shows the
+    // recipient's phone and email, which are the recipient's to share. The buyer gets
+    // their own short note below instead.
     const giftRecipientEmail = recipientEmail || booking.giftDetails?.giftEmail;
     const buyerEmail = booking.customer?.email;
     const toEmail = giftRecipientEmail || buyerEmail;
+    const redeemedVoucherCode = booking.giftDetails?.voucherCode || voucherCode;
     if (toEmail) {
         const ccList = [];
-        if (giftRecipientEmail && buyerEmail && giftRecipientEmail !== buyerEmail) {
-            ccList.push(buyerEmail);
-        }
         if (process.env.CC_EMAIL) {
             ccList.push(process.env.CC_EMAIL);
         }
@@ -1779,8 +1785,25 @@ const confirmGiftRedemptionUseCase = async (data) => {
             cc: ccList,
             // Shown on the confirmation, and in place of a price: the session was
             // paid for when the voucher was bought.
-            voucherCode: booking.giftDetails?.voucherCode || voucherCode,
+            voucherCode: redeemedVoucherCode,
+            // The sale this voucher came from, so the recipient can quote it.
+            saleReference: booking.bookingNumber,
         });
+    }
+    // Tell the studio a voucher was used and a workshop booked, and tell the buyer
+    // their gift was redeemed. Not awaited: nothing here may delay or fail the
+    // customer who just redeemed (each mail logs its own failure).
+    try {
+        Promise.resolve((0, giftRedemptionMailService_1.sendGiftRedeemedNotifications)({
+            purchase: booking,
+            session: updatedBooking,
+            workshop,
+            slot,
+            voucherCode: redeemedVoucherCode,
+        })).catch((error) => console.error('GIFT REDEEMED NOTIFICATIONS FAILED:', error?.message));
+    }
+    catch (error) {
+        console.error('GIFT REDEEMED NOTIFICATIONS FAILED:', error?.message);
     }
     return {
         bookingNumber: updatedBooking?.bookingNumber,

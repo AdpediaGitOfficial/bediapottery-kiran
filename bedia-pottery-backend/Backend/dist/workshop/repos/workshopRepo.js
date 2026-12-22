@@ -928,6 +928,8 @@ const updateOrderItemsSlotTimes = async (orderId, updates) => {
     })));
 };
 exports.updateOrderItemsSlotTimes = updateOrderItemsSlotTimes;
+const GIFT_LIST_BOOKING_TYPES = ['gift'];
+const GIFT_LIST_STATUSES = ['pending', 'completed', 'redeemed'];
 const getAllWorkshopBookings = async (filters, limit, page) => {
     const query = { isDeleted: false };
     const searchClause = (0, bookingSearch_1.buildBookingSearchClause)(filters.search);
@@ -946,6 +948,14 @@ const getAllWorkshopBookings = async (filters, limit, page) => {
     /* Payment Status */
     if (filters.paymentStatus && filters.paymentStatus !== 'All') {
         query.paymentStatus = filters.paymentStatus;
+    }
+    /* Gift vouchers. Only known words are used, and only as plain strings, so a
+     * crafted query can never reach the database as an operator. */
+    if (typeof filters.bookingType === 'string' && GIFT_LIST_BOOKING_TYPES.includes(filters.bookingType)) {
+        query.bookingType = filters.bookingType;
+    }
+    if (typeof filters.giftStatus === 'string' && GIFT_LIST_STATUSES.includes(filters.giftStatus)) {
+        query.giftStatus = filters.giftStatus;
     }
     /* Date Range Filter */
     if (filters.startDate && filters.endDate) {
