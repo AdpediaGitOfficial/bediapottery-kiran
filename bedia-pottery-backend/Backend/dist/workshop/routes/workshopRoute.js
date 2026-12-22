@@ -7,6 +7,8 @@ const express_1 = require("express");
 const rescheduleBookingController_1 = require("../controllers/rescheduleBookingController");
 const rescheduleBookingSchema_1 = require("../routevalidators/rescheduleBookingSchema");
 const workshopController_1 = require("../controllers/workshopController");
+const redemptionReceiptController_1 = require("../controllers/redemptionReceiptController");
+const receiptLimiter_1 = require("../../middleware/receiptLimiter");
 const sanitizeMiddleware_1 = __importDefault(require("../../middleware/sanitizeMiddleware"));
 const validate_1 = require("../../middleware/validate");
 const getAllWorkshops_1 = require("../routevalidators/getAllWorkshops");
@@ -164,4 +166,6 @@ router.get('/tracking/:token', potteryTrackingController_1.getTrackingByToken);
 // Gift voucher redemption (public — recipient has the code from email)
 router.get('/redeem/validate/:bookingId', workshopController_1.validateGiftVoucher);
 router.post('/redeem/confirm', workshopController_1.confirmGiftRedemption);
+// Receipt shown when a redeemed voucher's link is reopened (read-only, rate-limited).
+router.get('/redeem/receipt/:bookingId', receiptLimiter_1.receiptLimiter, redemptionReceiptController_1.getRedemptionReceipt);
 exports.default = router;

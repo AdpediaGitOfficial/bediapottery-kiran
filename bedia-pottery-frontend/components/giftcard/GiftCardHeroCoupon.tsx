@@ -69,6 +69,7 @@ interface FormState {
   address: string;
   phone: string;
   email: string;
+  confirmEmail: string;
 }
 
 interface ValidationError {
@@ -147,6 +148,7 @@ export default function GiftCardHero({ bookingData }: GiftCardHeroProps) {
     address: "",
     phone: "",
     email: "",
+    confirmEmail: "",
   });
   const [errors, setErrors] = useState<ValidationError[]>([]);
   const [formError, setFormError] = useState("");
@@ -286,7 +288,14 @@ const [capacityLoading, setCapacityLoading] = useState(false);
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-    setErrors((prev) => prev.filter((err) => err.field !== name));
+    setErrors((prev) =>
+      prev.filter(
+        (err) =>
+          err.field !== name &&
+          // Changing the email makes an earlier "doesn't match" message stale.
+          !(name === "email" && err.field === "confirmEmail")
+      )
+    );
     setFormError("");
   };
 
@@ -332,6 +341,18 @@ const [capacityLoading, setCapacityLoading] = useState(false);
     }
     if (!formData.email.trim()) {
       newErrors.push({ field: "email", message: "Email address is required." });
+      isValid = false;
+    } else if (!formData.confirmEmail.trim()) {
+      newErrors.push({ field: "confirmEmail", message: "Please confirm your email address." });
+      isValid = false;
+    } else if (
+      formData.confirmEmail.trim().toLowerCase() !== formData.email.trim().toLowerCase()
+    ) {
+      // The confirmation email goes to this address, so a typo here means it is never received.
+      newErrors.push({
+        field: "confirmEmail",
+        message: "The two email addresses don't match. Please check them.",
+      });
       isValid = false;
     }
 
@@ -563,6 +584,22 @@ const [capacityLoading, setCapacityLoading] = useState(false);
                   <p className="text-xs text-red-500">{errors.find(e => e.field === "email")?.message}</p>
                 )}
               </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-black text-xs font-semibold text-gray-600">Confirm Email Address *</label>
+              <input
+                type="email"
+                name="confirmEmail"
+                placeholder="Type your email again"
+                value={formData.confirmEmail}
+                onChange={handleChange}
+                className="w-full p-2.5 border border-gray-200 rounded text-sm focus:outline-[#0D463D]"
+              />
+              <p className="text-xs text-gray-500">Your booking confirmation is sent to this address.</p>
+              {errors.find(e => e.field === "confirmEmail") && (
+                <p className="text-xs text-red-500">{errors.find(e => e.field === "confirmEmail")?.message}</p>
+              )}
             </div>
           </div>
 

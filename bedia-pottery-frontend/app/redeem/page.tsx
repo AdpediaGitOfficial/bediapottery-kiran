@@ -3,6 +3,8 @@ import { validateGiftData } from "@/services/gift.service";
 import VoucherUnavailable, {
   classifyVoucherError,
 } from "@/components/giftcard/VoucherUnavailable";
+import RedemptionReceipt from "@/components/giftcard/RedemptionReceipt";
+import { fetchRedemptionReceipt } from "@/services/redemptionReceipt.service";
 interface RedeemPageProps {
   searchParams: Promise<{
     ref?: string;
@@ -21,7 +23,14 @@ export default async function RedeemPage({ searchParams }: RedeemPageProps) {
         </main>
       );
     } catch (error) {
-      return <VoucherUnavailable problem={classifyVoucherError(error)} />;
+      const problem = classifyVoucherError(error);
+      if (problem === "redeemed") {
+        // Reopening a redeemed link shows the receipt; if there is none, the
+        // ordinary "already redeemed" message below is shown as before.
+        const receipt = await fetchRedemptionReceipt(ref);
+        if (receipt) return <RedemptionReceipt result={receipt} />;
+      }
+      return <VoucherUnavailable problem={problem} />;
     }
   }
 
