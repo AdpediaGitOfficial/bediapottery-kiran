@@ -1183,7 +1183,7 @@ const sendGiftVouchersBatch = async ({ list, recipientEmail, offset, totalCount,
           <tr>
             <td class="px" style="padding:0 30px 12px 30px;">
               <p class="text-strong" style="margin:0;font-size:14px;color:#000000;line-height:1.6;">
-                ${many ? (parts > 1 ? `Your order has ${totalCount} gift cards, so they come in ${parts} emails, one PDF for each card. This is email ${part} of ${parts}.` : `Please find your ${list.length} gift cards attached, one PDF for each.`) : 'Please find the attached gift card.'} We&rsquo;re excited to welcome your loved ones to our studio and promise to offer them the best service and a memorable experience.
+                ${many ? (parts > 1 ? `Your order has ${totalCount} gift cards, so they come in ${parts} emails, one Bedia Gift Certificate for each card. This is email ${part} of ${parts}.` : `Please find your ${list.length} gift cards attached, one Bedia Gift Certificate for each.`) : 'Please find the attached gift card.'} We&rsquo;re excited to welcome your loved ones to our studio and promise to offer them the best service and a memorable experience.
               </p>
             </td>
           </tr>

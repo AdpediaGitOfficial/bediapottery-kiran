@@ -65,6 +65,16 @@ describe('gift voucher purchase email', () => {
         expect(html()).toContain('Gift voucher 2 of 3');
         expect(html()).toContain('3 gift cards');
     });
+    it('the wording calls each attachment a Bedia Gift Certificate, and never says "PDF" to the customer', async () => {
+        const visibleText = (h) => h.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
+        await mail.sendGiftVouchersMail({ vouchers: [voucher(1), voucher(2)] });
+        expect(html()).toContain('Please find your 2 gift cards attached, one Bedia Gift Certificate for each.');
+        expect(visibleText(html())).not.toMatch(/\bPDF\b/i);
+        mailService_1.sendEmail.mockClear();
+        await mail.sendGiftVouchersMail({ vouchers: [voucher(1)] });
+        expect(html()).toContain('Please find the attached gift card.');
+        expect(visibleText(html())).not.toMatch(/\bPDF\b/i);
+    });
     it('writes what the buyer typed as text, never as markup', async () => {
         const v = voucher(1);
         v.booking.giftDetails.recipientName = '<img src=x onerror=alert(1)>';
@@ -152,6 +162,8 @@ describe('gift voucher emails for a big order are split so none is too large', (
             expect(second[3]).toContain('Gift voucher 2 of 2');
             expect(second[3]).toContain('BPCODE0002');
             expect(first[3]).toContain('This is email 1 of 2');
+            expect(first[3]).toContain('one Bedia Gift Certificate for each card');
+            expect(first[3].replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ')).not.toMatch(/\bPDF\b/i);
             expect(first[5]).toEqual(['studio@example.com']);
         });
         it('small vouchers still go in one email, exactly as before', async () => {
